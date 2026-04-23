@@ -10,7 +10,7 @@
 #    2. Auto-downloads FFmpeg if missing
 #    3. Creates a Python virtual environment
 #    4. Installs all ML dependencies (torch, torchaudio, etc.)
-#    5. Downloads ~9.7 GB of ML model weights automatically
+#    5. Verifies bundled ML models (~9.7 GB hard-coded locally)
 #    6. Builds the Trinity V8.2 sidecar binary
 #    7. Installs Tauri frontend dependencies + creates launchers
 #
@@ -85,9 +85,18 @@ if ($osVer.Major -lt 10) {
 Write-Ok "Windows $($osVer.Major).$($osVer.Minor) (Build $($osVer.Build))"
 Write-Ok "Architecture: $env:PROCESSOR_ARCHITECTURE"
 
-# Python
+# Python — hard-coded search for 3.11+ (prefer 3.11)
 $pythonCmd = $null
-foreach ($cmd in @("python", "python3", "py")) {
+$pythonCandidates = @(
+    "C:\Python311\python.exe",
+    "C:\Program Files\Python311\python.exe",
+    "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
+    "python3.11",
+    "python",
+    "python3",
+    "py"
+)
+foreach ($cmd in $pythonCandidates) {
     try {
         $pyVer = & $cmd --version 2>&1
         if ($pyVer -match "Python (\d+)\.(\d+)") {
@@ -102,7 +111,7 @@ foreach ($cmd in @("python", "python3", "py")) {
     } catch {}
 }
 if (-not $pythonCmd) {
-    Write-Fail "Python 3.10+ not found. Download from https://www.python.org/downloads/"
+    Write-Fail "Python 3.10+ not found. Download Python 3.11 from https://www.python.org/downloads/release/python-3115/"
 }
 
 # FFmpeg — auto-download if missing
@@ -261,41 +270,8 @@ if (Test-Path $reqFile) {
 
 Write-Ok "All dependencies installed"
 
-# ── Step 4: Download ML Models ──────────────────────────────────
-Write-Step "Downloading ML Models" "BS-RoFormer, VoiceRestore, AudioSR, BigVGAN, XLS-R, Diff-HierVC (~9.7 GB)..."
-
-$distroDir = Join-Path $ENGINE_DIR "distro\models"
-$downloaderScript = Join-Path $ENGINE_DIR "model_downloader.py"
-
-if (Test-Path $distroDir) {
-    Write-Host "      Found local distro\models\ — installing from disk..." -ForegroundColor Yellow
-    Push-Location $ENGINE_DIR
-    & $venvPython setup_models.py
-    Pop-Location
-    Write-Ok "Models installed from distro/"
-} elseif (Test-Path $downloaderScript) {
-    Write-Host ""
-    Write-Host "      ========================================================" -ForegroundColor Yellow
-    Write-Host "      Downloading ~9.7 GB of ML models from HuggingFace..." -ForegroundColor Yellow
-    Write-Host "      This will take a while depending on your connection." -ForegroundColor Yellow
-    Write-Host "      Models cached at: %USERPROFILE%\.voxis\dependencies\models\" -ForegroundColor Yellow
-    Write-Host "      ========================================================" -ForegroundColor Yellow
-    Write-Host ""
-
-    Push-Location $ENGINE_DIR
-    & $venvPython $downloaderScript --download
-    $dlResult = $LASTEXITCODE
-    Pop-Location
-
-    if ($dlResult -eq 0) {
-        Write-Ok "All models downloaded successfully"
-    } else {
-        Write-Warn "Some models may have failed. Retry with:"
-        Write-Warn "  cd $ENGINE_DIR && python model_downloader.py --download"
-    }
-} else {
-    Write-Warn "Model downloader not found. Models will download on first run."
-}
+# ── Step 4: Verify Bundled ML Models ───────────────────────────
+Write-Step "Verifying Bundled ML Models" "All models are hard-coded locally — no download required."
 
 # Verify model status
 try {
@@ -315,7 +291,7 @@ modules = [
     'modules.retry_engine', 'modules.error_telemetry',
     'modules.spectrum_analyzer', 'modules.uvr_processor',
     'modules.voicerestore_wrapper', 'modules.upsampler',
-    'modules.mastering_phase', 'modules.onnx_separator'
+    'modules.mastering_phase'
 ]
 failed = 0
 for m in modules:

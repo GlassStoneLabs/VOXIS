@@ -20,11 +20,9 @@ class ErrorTelemetryController:
         # Ensure nested dependencies/error_cache exists
         os.makedirs(self.cache_dir, exist_ok=True)
         self._ensure_cache_file()
-                
-        # Start the background sync daemon
-        self.sync_thread = threading.Thread(target=self._sync_to_web, daemon=True)
-        self.sync_thread.start()
-        print(f"[ErrorTelemetry] Background sync daemon initialized.")
+        # Network syncing is disabled for local-only offline architecture
+        self.sync_thread = None
+        print(f"[ErrorTelemetry] Local cache initialized (network sync disabled).")
 
     def _ensure_cache_file(self):
         """Create or repair the local JSON cache file."""
@@ -79,47 +77,8 @@ class ErrorTelemetryController:
 
     def _sync_to_web(self):
         """
-        Daemon thread that continuously monitors `cache.json` and 
-        POSTs queued errors to the web API endpoint asynchronously.
+        [DISABLED] To enforce zero cloud dependency and prevent mid-inference HTTPS deadlocks.
         """
-        while True:
-            try:
-                time.sleep(60)  # Sleep FIRST to let the app start up
+        pass
 
-                if not os.path.exists(self.cache_file):
-                    continue
-
-                with self._lock:
-                    try:
-                        with open(self.cache_file, 'r') as f:
-                            data = json.load(f)
-                    except (json.JSONDecodeError, ValueError):
-                        continue
-                        
-                if not data:
-                    continue
-
-                # Lazy-import requests to avoid crash if not installed
-                try:
-                    import requests
-                except ImportError:
-                    continue
-
-                try:
-                    response = requests.post(
-                        self.api_endpoint, 
-                        json={"telemetry": data}, 
-                        timeout=10
-                    )
-                    
-                    if response.status_code in (200, 201):
-                        with self._lock:
-                            with open(self.cache_file, 'w') as f:
-                                json.dump([], f)
-                        print(f"\n[ErrorTelemetry] Background Sync OK — Flushed {len(data)} errors to Web API.")
-                except (requests.ConnectionError, requests.Timeout):
-                    pass  # Silent fail for network issues
-                    
-            except Exception:
-                pass  # Never let the daemon thread crash
 

@@ -17,7 +17,7 @@ import logging
 import torch
 import warnings
 from .device_utils import DeviceOptimizer
-from .path_utils import get_engine_base_dir
+from .path_utils import get_engine_base_dir, get_models_base, download_file_with_debug
 from .coreml_bridge import coreml_viable, IS_APPLE_SILICON
 from .onnx_bridge import directml_available
 
@@ -29,8 +29,12 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 try:
     from audio_separator.separator import Separator
     SEPARATOR_AVAILABLE = True
-except ImportError:
+except ImportError as _sep_err:
     SEPARATOR_AVAILABLE = False
+    print(f"[GS-PRISM] audio-separator import failed: {_sep_err}")
+except Exception as _sep_err:
+    SEPARATOR_AVAILABLE = False
+    print(f"[GS-PRISM] audio-separator load error: {_sep_err}")
 
 
 # ── Constants ────────────────────────────────────────────────────────────────
@@ -70,7 +74,7 @@ class GlassStoneSeparator:
 
         # Resolve paths relative to this script or Tauri resources
         base_dir = get_engine_base_dir()
-        self.model_dir = os.path.join(base_dir, "dependencies", "models", "audio_separator")
+        self.model_dir = os.path.join(get_models_base(), "audio_separator")
         if temp_manager:
             self.temp_dir = temp_manager.get_stage_dir("separate")
         else:
@@ -127,6 +131,14 @@ class GlassStoneSeparator:
             print(f"[{self.__class__.__name__}] Loading model: {model_name}")
             print(f"[{self.__class__.__name__}] (First run will download weights automatically)")
 
+            if model_name == PRIMARY_MODEL:
+                ckpt_url = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+                yaml_url = "https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/main/configs/viperx/model_bs_roformer_ep_317_sdr_12.9755.yaml"
+                ckpt_path = os.path.join(self.model_dir, model_name)
+                yaml_path = os.path.join(self.model_dir, "model_bs_roformer_ep_317_sdr_12.9755.yaml")
+                download_file_with_debug(ckpt_url, ckpt_path, "GS-PRISM (BS-RoFormer)")
+                download_file_with_debug(yaml_url, yaml_path, "GS-PRISM Config")
+
             # Patch for PyInstaller: importlib.metadata can't find dist-info
             # in frozen binaries, so get_package_distribution() returns None
             # and .version crashes with "'NoneType' has no attribute 'version'"
@@ -163,7 +175,16 @@ class GlassStoneSeparator:
             print(f"[{self.__class__.__name__}] [OK] Model loaded: {model_name}")
 
         except Exception as e:
-            print(f"[{self.__class__.__name__}] Model load failed ({model_name}): {e}")
+            import traceback
+            # Dump full traceback the first time (primary model) so bundled-binary
+            # failures surface their real origin (file + line) instead of just the
+            # terminal KeyError string. Keep the summary line for secondary tries.
+            if model_name == PRIMARY_MODEL:
+                print(f"[{self.__class__.__name__}] Model load failed ({model_name}): {type(e).__name__}: {e}")
+                for tb_line in traceback.format_exc().splitlines():
+                    print(f"[{self.__class__.__name__}]   {tb_line}")
+            else:
+                print(f"[{self.__class__.__name__}] Model load failed ({model_name}): {e}")
             self.model_loaded = False
 
             # Try fallback model if primary failed
@@ -223,15 +244,26 @@ class GlassStoneSeparator:
         Locate the vocals file from separator output.
         audio-separator returns filenames relative to output_dir.
         """
-        vocal_keywords = ["vocal", "voice", "singing"]
+        # Pass 1: Strict match for the exact stem tag audio-separator uses
+        strict_keywords = ["_(vocals)_", "_(vocal)_"]
         for f in output_files:
             f_lower = f.lower()
-            if any(kw in f_lower for kw in vocal_keywords):
+            if any(kw in f_lower for kw in strict_keywords):
                 full_path = os.path.join(self.temp_dir, f) if not os.path.isabs(f) else f
                 if os.path.exists(full_path):
                     return full_path
 
-        # If no keyword match, return the first output that exists
+        # Pass 2: Match vocal keywords but explicitly reject the known instrumental tags
+        vocal_keywords = ["vocal", "voice", "singing"]
+        reject_keywords = ["_(instrumental)_", "_(background)_", "_(noise)_", "_(other)_"]
+        for f in output_files:
+            f_lower = f.lower()
+            if any(kw in f_lower for kw in vocal_keywords) and not any(rk in f_lower for rk in reject_keywords):
+                full_path = os.path.join(self.temp_dir, f) if not os.path.isabs(f) else f
+                if os.path.exists(full_path):
+                    return full_path
+
+        # Pass 3: Fallback
         for f in output_files:
             full_path = os.path.join(self.temp_dir, f) if not os.path.isabs(f) else f
             if os.path.exists(full_path):

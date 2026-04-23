@@ -26,20 +26,33 @@ hiddenimports = [
     'soundfile',
     'numpy', 'numpy.core', 'numpy.random',
     'scipy', 'scipy.signal', 'scipy.fftpack', 'scipy.io', 'scipy.io.wavfile',
-    # DeepFilterNet
-    'df', 'df.enhance', 'df.io', 'df.model', 'df.config', 'df.logger',
     # audio-separator (all architecture backends required at runtime)
     'audio_separator', 'audio_separator.separator',
     'audio_separator.separator.architectures',
-    'audio_separator.separator.architectures.mdxc_separator',
     'audio_separator.separator.architectures.mdx_separator',
     'audio_separator.separator.architectures.vr_separator',
-    'audio_separator.separator.architectures.demucs_separator',
     'onnxruntime', 'onnxruntime.capi',
-    # AudioSR (latent diffusion upsampler)
+    # AudioSR (latent diffusion upsampler — all submodules required)
     'audiosr', 'audiosr.pipeline', 'audiosr.lowpass',
-    'audiosr.clap', 'audiosr.latent_diffusion',
-    'audiosr.utils',
+    'audiosr.clap', 'audiosr.utils',
+    'audiosr.latent_diffusion',
+    'audiosr.latent_diffusion.models', 'audiosr.latent_diffusion.models.ddim',
+    'audiosr.latent_diffusion.models.ddpm', 'audiosr.latent_diffusion.models.plms',
+    'audiosr.latent_diffusion.modules',
+    'audiosr.latent_diffusion.modules.attention',
+    'audiosr.latent_diffusion.modules.diffusionmodules',
+    'audiosr.latent_diffusion.modules.diffusionmodules.model',
+    'audiosr.latent_diffusion.modules.diffusionmodules.openaimodel',
+    'audiosr.latent_diffusion.modules.diffusionmodules.util',
+    'audiosr.latent_diffusion.modules.distributions',
+    'audiosr.latent_diffusion.modules.distributions.distributions',
+    'audiosr.latent_diffusion.modules.encoders',
+    'audiosr.latent_diffusion.modules.encoders.modules',
+    'audiosr.latent_diffusion.modules.audiomae',
+    'audiosr.latent_diffusion.modules.audiomae.AudioMAE',
+    'audiosr.latent_diffusion.modules.audiomae.models_vit',
+    'audiosr.latent_diffusion.modules.audiomae.models_mae',
+    'audiosr.latent_diffusion.modules.phoneme_encoder',
     # Pedalboard
     'pedalboard', 'pedalboard._pedalboard',
     # HuggingFace / transformers
@@ -49,11 +62,21 @@ hiddenimports = [
     'einops', 'omegaconf', 'yaml',
     'packaging', 'packaging.version',
     'filelock', 'requests', 'urllib3', 'certifi',
+    # PIL / Pillow (needed by audio-separator + audiosr)
+    'PIL', 'PIL.Image',
+    # torchdiffeq (needed by VoiceRestore — loaded from datas at runtime)
+    'torchdiffeq',
+    # amfm_decompy (F0 extraction for Diff-HierVC)
+    'amfm_decompy', 'amfm_decompy.pYAAPT', 'amfm_decompy.basic_tools',
+    # x_transformers (needed by VoiceRestore voice_restore.py)
+    'x_transformers', 'x_transformers.x_transformers', 'x_transformers.attend',
+    'rotary_embedding_torch', 'gateloop_transformer',
+    # jaxtyping (needed by VoiceRestore tensor_typing.py)
+    'jaxtyping',
     # System / Cross-platform
     'psutil', 'platform', 'hashlib', 'contextlib',
     # Voxis pipeline modules (v8.2 resilient backend)
     'model_registry',
-    'model_downloader',
     'modules.ingest',
     'modules.device_utils',
     'modules.path_utils',
@@ -83,8 +106,9 @@ hiddenimports = [
     # ONNX + ONNX Runtime (cross-platform acceleration)
     'onnx', 'onnx.checker', 'onnx.numpy_helper', 'onnx.helper',
     'onnxruntime', 'onnxruntime.capi', 'onnxruntime.capi._pybind_state',
-    # VoiceRestore
-    'model', 'BigVGAN', 'bigvgan', 'voice_restore',
+    # VoiceRestore / BigVGAN / Diff-HierVC — NOT frozen here.
+    # Loaded at runtime via importlib from extracted data files (modules/external/)
+    # to avoid name collisions (model.py vs model/ package, utils.py conflicts, etc.)
     'pkg_resources',
 ]
 
@@ -102,10 +126,6 @@ if os.path.isfile(_phaselimiter_bin):
 else:
     print(f"[SPEC] WARNING: PhaseLimiter binary not found at {_phaselimiter_bin}")
     print(f"[SPEC] Build it first: cd trinity_engine/modules/external/phase && ./build_macos_native.sh")
-try:
-    datas += collect_data_files('df', includes=['**/*.onnx', '**/*.pt', '**/*.yaml'])
-except Exception:
-    pass
 try:
     # PyTorch JIT compiler needs raw source to compile scripts at runtime.
     datas += collect_data_files('x_transformers', includes=['**/*.py'])
@@ -153,18 +173,17 @@ a = Analysis(
     pathex=[
         os.path.abspath('trinity_engine'),
         os.path.abspath('trinity_engine/modules'),
-        os.path.abspath('trinity_engine/modules/external/voicerestore'),
-        os.path.abspath('trinity_engine/modules/external/voicerestore/BigVGAN'),
-        os.path.abspath('trinity_engine/modules/external/diff_hiervc'),
+        # VoiceRestore/BigVGAN/Diff-HierVC paths intentionally EXCLUDED —
+        # their modules are loaded at runtime via importlib from datas.
     ],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=['trinity_engine/pyinstaller_runtime_hook.py'],
     excludes=[
-        'tkinter', 'matplotlib', 'cv2', 'PIL', 'flask',
+        'tkinter', 'matplotlib', 'cv2', 'flask',
         'jupyter', 'notebook', 'IPython', 'wx',
     ],
     noarchive=False,

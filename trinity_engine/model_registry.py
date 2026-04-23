@@ -1,34 +1,28 @@
 #!/usr/bin/env python3
 """
-VOXIS V4.0.0 DENSE — Model Registry
+VOXIS V4.0.0 DENSE — Model Registry (Hard-Coded Local)
 Copyright © 2026 Glass Stone LLC. All Rights Reserved.
 CEO: Gabriel B. Rodriguez
 
-Central manifest of all ML models required by the Trinity V8.2 pipeline.
-Each entry specifies: source, expected location, size, checksum, and
-whether HuggingFace Hub or direct download is used.
+All models are bundled locally within the application. No downloads,
+no network access, no cloud infrastructure required. Fully offline.
 
-Used by:
-  - model_downloader.py  (download orchestration)
-  - trinity_core.py      (pre-flight check before pipeline runs)
-  - Tauri host           (check_models IPC command)
+Model locations:
+  - Dev:    trinity_engine/dependencies/models/
+  - Frozen: ~/.voxis/dependencies/models/
 """
 
 import os
 import sys
 import platform
 
+
 # ── Base directory (frozen binary → ~/.voxis/, dev → trinity_engine/) ─────
 
-def get_models_base():
-    """Canonical writable models directory."""
-    if getattr(sys, 'frozen', False):
-        return os.path.join(os.path.expanduser("~"), ".voxis", "dependencies", "models")
-    else:
-        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "dependencies", "models")
+from modules.path_utils import get_models_base
 
 
-# ── Model Definitions ────────────────────────────────────────────────────────
+# ── Model Definitions (Hard-Coded — No Download URLs) ───────────────────────
 
 MODELS = [
     # ── GS-PRISM (BS-RoFormer voice isolation) ─────────────────────────────
@@ -36,27 +30,23 @@ MODELS = [
         "id":          "gs_prism_bsroformer",
         "name":        "GS-PRISM (BS-RoFormer)",
         "stage":       "SEPARATE",
-        "source":      "direct",
-        "url":         "https://huggingface.co/deejaynof/model_bs_roformer_ep_317_sdr_12.9755/resolve/main/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
         "filename":    "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
         "subdir":      "audio_separator",
         "size_mb":     610,
-        "sha256":      None,
         "required":    True,
         "description": "Band-Split RoFormer transformer for vocal isolation (SDR 12.97)",
+        "download_url":"https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
     },
     {
         "id":          "gs_prism_bsroformer_yaml",
         "name":        "GS-PRISM Config",
         "stage":       "SEPARATE",
-        "source":      "direct",
-        "url":         "https://raw.githubusercontent.com/TRvlvr/model_repo/main/model_data/model_bs_roformer_ep_317_sdr_12.9755.yaml",
         "filename":    "model_bs_roformer_ep_317_sdr_12.9755.yaml",
         "subdir":      "audio_separator",
         "size_mb":     0.01,
-        "sha256":      None,
         "required":    True,
         "description": "BS-RoFormer model configuration YAML",
+        "download_url":"https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/main/configs/viperx/model_bs_roformer_ep_317_sdr_12.9755.yaml"
     },
 
     # ── GS-REFINE (Diff-HierVC vocal refinement) ──────────────────────────
@@ -64,27 +54,23 @@ MODELS = [
         "id":          "gs_refine_diffhier",
         "name":        "GS-REFINE (Diff-HierVC)",
         "stage":       "REFINE",
-        "source":      "direct",
-        "url":         "https://huggingface.co/Plachta/Diff-HierVC/resolve/main/model_diffhier.pth",
         "filename":    "model_diffhier.pth",
         "subdir":      "diff_hiervc",
         "size_mb":     70,
-        "sha256":      None,
         "required":    True,
         "description": "Hierarchical diffusion model for vocal refinement",
+        "download_url":"https://huggingface.co/subatomicseer/diffhiervc_checkpoints/resolve/main/ckpt/model_diffhier.pth"
     },
     {
         "id":          "gs_refine_vocoder",
         "name":        "GS-REFINE Vocoder (BigvGAN 16kHz)",
         "stage":       "REFINE",
-        "source":      "direct",
-        "url":         "https://huggingface.co/Plachta/Diff-HierVC/resolve/main/voc_bigvgan.pth",
         "filename":    "voc_bigvgan.pth",
         "subdir":      "diff_hiervc",
         "size_mb":     592,
-        "sha256":      None,
         "required":    True,
         "description": "BigvGAN neural vocoder for Diff-HierVC (16kHz)",
+        "download_url":"https://huggingface.co/subatomicseer/diffhiervc_checkpoints/resolve/main/vocoder/voc_bigvgan.pth"
     },
 
     # ── GS-CRYSTAL (VoiceRestore transformer-diffusion) ───────────────────
@@ -92,12 +78,10 @@ MODELS = [
         "id":          "gs_crystal_voicerestore",
         "name":        "GS-CRYSTAL (VoiceRestore)",
         "stage":       "DENOISE",
-        "source":      "huggingface",
         "repo_id":     "jadechoghari/VoiceRestore",
         "filename":    "pytorch_model.bin",
         "subdir":      "voicerestore",
         "size_mb":     1100,
-        "sha256":      None,
         "required":    True,
         "description": "Flow-matching transformer for voice restoration (301M params)",
     },
@@ -105,12 +89,10 @@ MODELS = [
         "id":          "gs_crystal_bigvgan",
         "name":        "GS-VOCODER (BigVGAN v2 24kHz)",
         "stage":       "DENOISE",
-        "source":      "huggingface",
         "repo_id":     "nvidia/bigvgan_v2_24khz_100band_256x",
         "filename":    "bigvgan_generator.pt",
         "subdir":      "huggingface",
         "size_mb":     450,
-        "sha256":      None,
         "required":    True,
         "description": "NVIDIA BigVGAN v2 vocoder for VoiceRestore output",
     },
@@ -120,12 +102,10 @@ MODELS = [
         "id":          "gs_ascend_audiosr",
         "name":        "GS-ASCEND (AudioSR Basic)",
         "stage":       "UPSCALE",
-        "source":      "huggingface",
         "repo_id":     "haoheliu/audiosr_basic",
         "filename":    "pytorch_model.bin",
         "subdir":      "huggingface",
         "size_mb":     5800,
-        "sha256":      None,
         "required":    True,
         "description": "Latent diffusion super-resolution (44.1kHz → 48kHz)",
     },
@@ -135,12 +115,10 @@ MODELS = [
         "id":          "xlsr_300m",
         "name":        "XLS-R-300M (Content Encoder)",
         "stage":       "REFINE",
-        "source":      "huggingface",
         "repo_id":     "facebook/wav2vec2-xls-r-300m",
         "filename":    "pytorch_model.bin",
         "subdir":      "huggingface",
         "size_mb":     1180,
-        "sha256":      None,
         "required":    True,
         "description": "Facebook XLS-R 300M frozen content encoder",
     },
@@ -188,10 +166,13 @@ def get_phaselimiter_binary_path() -> str:
 
 def check_model_installed(model_entry: dict) -> bool:
     """Check if a model file exists at its expected path."""
-    if model_entry["source"] == "phaselimiter":
+    # PhaseLimiter binary (not a standard model file)
+    if model_entry.get("source") == "phaselimiter":
         return _check_phaselimiter()
-    if model_entry["source"] == "huggingface":
+    # HuggingFace-cached models (BigVGAN, AudioSR, XLS-R)
+    if model_entry.get("repo_id"):
         return _check_hf_model(model_entry)
+    # Direct file models
     path = get_model_path(model_entry)
     return os.path.exists(path)
 
@@ -203,30 +184,28 @@ def _check_phaselimiter() -> bool:
 
 
 def _check_hf_model(model_entry: dict) -> bool:
-    """Check if a HuggingFace model exists in the cache."""
+    """Check if a HuggingFace model exists in the local cache."""
     base = get_models_base()
-    hf_cache = os.path.join(base, "huggingface", "hub")
     repo_id = model_entry.get("repo_id", "")
-    # HF Hub stores as models--org--name
     cache_name = f"models--{repo_id.replace('/', '--')}"
-    cache_dir = os.path.join(hf_cache, cache_name)
-    if not os.path.isdir(cache_dir):
-        return False
-    # Check snapshots dir has content
-    snapshots = os.path.join(cache_dir, "snapshots")
-    if not os.path.isdir(snapshots):
-        return False
-    for root, dirs, files in os.walk(snapshots):
-        if files:
-            return True
+
+    # Check both possible cache locations
+    for cache_root in [
+        os.path.join(base, "huggingface", "hub"),
+        os.path.join(base, "huggingface"),
+    ]:
+        cache_dir = os.path.join(cache_root, cache_name)
+        if os.path.isdir(cache_dir):
+            snapshots = os.path.join(cache_dir, "snapshots")
+            if os.path.isdir(snapshots):
+                for root, dirs, files in os.walk(snapshots):
+                    if files:
+                        return True
     return False
 
 
 def check_all_models() -> dict:
-    """
-    Check installation status of all models.
-    Returns dict compatible with Tauri IPC.
-    """
+    """Check installation status of all bundled models."""
     results = []
     total_size_mb = 0
     missing_size_mb = 0
@@ -262,6 +241,11 @@ def get_missing_models() -> list:
     return [m for m in MODELS if not check_model_installed(m)]
 
 
+def get_hf_cache_dir() -> str:
+    """Return the HuggingFace cache directory (for setting env vars)."""
+    return os.path.join(get_models_base(), "huggingface")
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
@@ -271,5 +255,5 @@ if __name__ == "__main__":
     print(f"Missing: {status['missing_size_mb']/1024:.1f} GB")
     print(f"All installed: {status['all_installed']}\n")
     for m in status["models"]:
-        icon = "[OK]" if m["installed"] else "✗"
+        icon = "OK" if m["installed"] else "✗"
         print(f"  [{icon}] {m['name']} ({m['size_mb']}MB) — {m['stage']}")

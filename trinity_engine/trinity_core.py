@@ -23,6 +23,17 @@ import time
 import platform
 import argparse
 import warnings
+import logging
+
+# Silence DEBUG-level noise from HTTP clients and tokenizers. Without this, a
+# single from_pretrained() call can dump 20+ urllib3 DEBUG lines into the UI log.
+for _noisy in (
+    "urllib3", "urllib3.connectionpool", "urllib3.util.retry",
+    "requests", "filelock", "fsspec", "huggingface_hub",
+    "transformers", "diffusers", "matplotlib", "matplotlib.font_manager",
+    "PIL", "asyncio",
+):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 # Suppress noisy third-party deprecation warnings
 warnings.filterwarnings("ignore", message="urllib3.*doesn't match a supported version")
@@ -39,6 +50,25 @@ warnings.filterwarnings("ignore", message=".*TracerWarning.*")
 
 # Enable MPS fallback for ops not supported on Apple Silicon (e.g. AudioSR channels)
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+
+# Force HuggingFace-based loaders offline. All models (XLS-R, BigVGAN, AudioSR) are
+# bundled into the frozen binary's dependencies/models/ dir. Any runtime HF call is
+# a symptom of misconfiguration and would leak DEBUG:urllib3 logs into the UI.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+
+# Point the HF cache to the bundled models dir as early as possible so
+# from_pretrained() calls during module import resolve to the bundle.
+try:
+    from modules.path_utils import get_models_base as _get_models_base
+    _bundle_hf_cache = os.path.join(_get_models_base(), "huggingface")
+    if os.path.isdir(_bundle_hf_cache):
+        for _k in ("HUGGINGFACE_HUB_CACHE", "HF_HUB_CACHE", "TRANSFORMERS_CACHE", "HF_HOME"):
+            os.environ.setdefault(_k, _bundle_hf_cache)
+except Exception:
+    pass
 
 # ── Lightweight imports only (no ML frameworks at module level) ──────────────
 from modules.ingest import AudioDecoder
@@ -116,10 +146,13 @@ class TrinityV8Desktop:
             from modules.device_utils import DeviceOptimizer
             DeviceOptimizer.enforce_ram_limit("DENOISE (GS-CRYSTAL)")
             from modules.voicerestore_wrapper import VoiceRestoreWrapper
+            # In EXTREME mode, let VoiceRestoreWrapper use its own tuned defaults
+            # (128 steps, 0.85 CFG, temp 0.15) instead of CLI/UI overrides.
+            extreme = (self._mode == "EXTREME")
             self._denoiser = VoiceRestoreWrapper(
                 mode=self._mode,
-                steps_override=self._denoise_steps,
-                cfg_override=self._denoise_strength,
+                steps_override=None if extreme else self._denoise_steps,
+                cfg_override=None if extreme else self._denoise_strength,
                 temp_manager=self._temp_manager,
             )
         return self._denoiser
@@ -203,17 +236,22 @@ class TrinityV8Desktop:
         self._free_model('_refiner', 'Refine')
 
         # ── 4/7 ANALYZE ──
+        # Profile once using the first chunk — all chunks come from the same
+        # source, so spectral characteristics are identical across them.
         print(f"\n>> [CHUNKER] ── Stage 4: Analyze ────────────────────────")
-        auto_eqs = [None] * num
-        for ci in range(num):
-            c_path = current_paths[ci]
-            tag = f"[{ci+1}/{num}]"
-            print(f">> {tag} [4/7] Spectrum Analysis...")
-            noise_profile = self.profiler.analyze(c_path)
-            try:
-                auto_eqs[ci] = type(self.profiler).compute_auto_eq(noise_profile)
-            except Exception:
-                auto_eqs[ci] = _DEFAULT_AUTO_EQ
+        print(f">> [1/{num}] [4/7] Spectrum Analysis (profiling once for all chunks)...")
+        noise_profile = self.profiler.analyze(current_paths[0])
+        try:
+            shared_eq = type(self.profiler).compute_auto_eq(noise_profile)
+        except Exception:
+            shared_eq = _DEFAULT_AUTO_EQ
+        print(
+            f"[NoiseProfiler] Auto-EQ: "
+            f"HPF={int(shared_eq.get('highpass_hz', 20))}Hz | "
+            f"LPF={int(shared_eq.get('lowpass_hz', 20000))}Hz | "
+            f"Vocal={shared_eq.get('vocal_presence_db', 0.0):+.1f}dB"
+        )
+        auto_eqs = [shared_eq] * num
 
         # ── 5/7 DENOISE (Pre-Diffusion) ──
         print(f"\n>> [CHUNKER] ── Stage 5: Denoise (Pre) ──────────────────")
@@ -574,14 +612,8 @@ if __name__ == "__main__":
                 print(f"  [{icon}] {m['name']} ({m['size_mb']}MB)")
         sys.exit(0)
 
-    if len(sys.argv) > 1 and sys.argv[1] == "--download-models":
-        from model_downloader import download_all_models
-        result = download_all_models()
-        sys.exit(0 if result["success"] else 1)
-    elif len(sys.argv) > 1 and sys.argv[1] == "--update-models":
-        from model_downloader import update_all_models
-        result = update_all_models()
-        sys.exit(0 if result["success"] else 1)
+    # Model download commands removed — all models are hard-coded and bundled locally.
+    # No network access required. Fully offline operation.
 
     parser = argparse.ArgumentParser(
         description="VOXIS V4.0.0 DENSE — Trinity V8.2 Backend | Glass Stone LLC © 2026"
@@ -596,10 +628,35 @@ if __name__ == "__main__":
     parser.add_argument("--ram-limit",         type=int, default=75,
                         help="RAM usage ceiling as percent of total system RAM (25-100, default 75)")
     parser.add_argument("--denoise-steps",     type=int, default=32,
-                        help="GS-CRYSTAL diffusion steps (8–64, default 32)")
+                        help="GS-CRYSTAL diffusion steps (8–256, default 32; EXTREME uses 128)")
     parser.add_argument("--denoise-strength",  type=float, default=0.65,
                         help="GS-CRYSTAL CFG strength 0.1–1.0 (default 0.65)")
+    parser.add_argument("--health-port",       type=int, default=0,
+                        help="Port for supervisor health-check HTTP server")
     args = parser.parse_args()
+
+    # Start health server
+    if args.health_port > 0:
+        import threading, json
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class HealthCheckHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/health":
+                    self.send_response(200)
+                    self.send_header("Content-type", "application/json")
+                    self.end_headers()
+                    data = {"status": "ok", "pid": os.getpid()}
+                    self.wfile.write(json.dumps(data).encode("utf-8"))
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+            def log_message(self, format, *args):
+                pass
+        try:
+            server = HTTPServer(("127.0.0.1", args.health_port), HealthCheckHandler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        except Exception as e:
+            print(f">> [SYSTEM] Could not start health server on port {args.health_port}: {e}")
 
     # Apply RAM limit globally before any model loading
     from modules.device_utils import DeviceOptimizer

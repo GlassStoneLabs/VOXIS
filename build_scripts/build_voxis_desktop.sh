@@ -58,12 +58,26 @@ echo "  Build target: ${TARGET_TRIPLE}"
 echo ""
 
 # ── Preflight ─────────────────────────────────────────────────────────────────
+PYTHON3="/opt/homebrew/bin/python3.11"
+if [[ ! -x "$PYTHON3" ]]; then
+  # Fallback: find any Python 3.10+
+  for candidate in python3.11 python3.12 python3.10 python3; do
+    if command -v "$candidate" &>/dev/null; then
+      VER=$("$candidate" -c "import sys; print(sys.version_info[:2])")
+      if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)"; then
+        PYTHON3="$candidate"
+        break
+      fi
+    fi
+  done
+fi
+
 log "Checking build prerequisites..."
 command -v node    >/dev/null || err "Node.js not found"
-command -v python3 >/dev/null || err "Python 3 not found"
-command -v cargo   >/dev/null || err "Rust/Cargo not found — install via rustup"
+[[ -x "$PYTHON3" ]] || err "Python 3.11 not found. Install: brew install python@3.11"
+[[ -x "${HOME}/.cargo/bin/cargo" ]] || err "Rust/Cargo not found — run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
 command -v ffmpeg  >/dev/null || warn "ffmpeg not found — install via Homebrew: brew install ffmpeg"
-ok "Prerequisites OK"
+ok "Prerequisites OK (Python: $($PYTHON3 --version))"
 
 if $CLEAN; then
   log "Cleaning previous build artifacts..."
@@ -72,16 +86,27 @@ if $CLEAN; then
   ok "Cleaned"
 fi
 
+# ── STEP 0: Verify bundled models ────────────────────────────────────────────
+log "Checking bundled ML models..."
+MODELS_DIR="${ENGINE_DIR}/dependencies/models"
+if [[ -d "$MODELS_DIR" ]]; then
+  MODEL_SIZE=$(du -sh "$MODELS_DIR" 2>/dev/null | cut -f1)
+  ok "Models directory found: $MODELS_DIR ($MODEL_SIZE)"
+else
+  warn "Models directory not found at $MODELS_DIR"
+  warn "The app will look for models at ~/.voxis/dependencies/models/ at runtime."
+fi
+
 # ── STEP 1: Build Trinity Engine (PyInstaller) ────────────────────────────────
 if ! $SKIP_PYTHON; then
   log "STEP 1/3 — Building Trinity V8.2 Engine (PyInstaller)..."
   cd "${PROJECT_ROOT}"
 
   # Install Python deps (pin setuptools + numpy for PyInstaller compatibility)
-  python3 -m pip install --quiet --upgrade pip wheel
-  python3 -m pip install --quiet "setuptools==69.5.1" "numpy<2.0"
-  python3 -m pip install --quiet -r "${ENGINE_DIR}/requirements.txt"
-  python3 -m pip install --quiet pyinstaller
+    "$PYTHON3" -m pip install --quiet --upgrade pip wheel
+  "$PYTHON3" -m pip install --quiet "setuptools==69.5.1" "numpy<2.0"
+  "$PYTHON3" -m pip install --quiet -r requirements.txt
+  "$PYTHON3" -m pip install --quiet pyinstaller
 
   # ── Build PhaseLimiter native binary (pre-bundle) ──────────────────────────
   PHASELIMITER_BIN="${ENGINE_DIR}/modules/external/phase/bin/Release/phase_limiter"
@@ -107,7 +132,7 @@ if ! $SKIP_PYTHON; then
   if [[ ! -f "$SPEC_FILE" ]]; then
     err "PyInstaller spec file not found: $SPEC_FILE"
   fi
-  pyinstaller --noconfirm --clean "$SPEC_FILE"
+  "$PYTHON3" -m PyInstaller --noconfirm --clean "$SPEC_FILE"
 
   # Stage binary for Tauri sidecar (must match target triple naming)
   mkdir -p "${BIN_OUT}"
@@ -120,13 +145,14 @@ else
 fi
 
 # ── STEP 2: Build Tauri Desktop App ──────────────────────────────────────────
+export PATH="/opt/homebrew/bin:${HOME}/.cargo/bin:/usr/local/bin:${PATH}"
 log "STEP 2/3 — Installing Node dependencies..."
 cd "${APP_DIR}"
-npm ci
+/opt/homebrew/bin/npm ci
 ok "Dependencies installed"
 
 log "STEP 2/3 — Building Tauri app..."
-npm run tauri:build
+/opt/homebrew/bin/npm run tauri:build
 ok "Tauri build complete"
 
 # ── STEP 3: Report Output ────────────────────────────────────────────────────

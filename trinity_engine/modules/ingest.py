@@ -20,11 +20,19 @@ import platform
 
 # ── Resolve FFmpeg binary ────────────────────────────────────────────────────
 
+_FFMPEG_CACHE = None
+_FFPROBE_CACHE = None
+
 def _find_ffmpeg():
     """
     Locate the ffmpeg binary across platforms.
     Priority: bundled binary → system PATH → raise.
+    Result is cached at module level (resolved once per process lifetime).
     """
+    global _FFMPEG_CACHE
+    if _FFMPEG_CACHE is not None:
+        return _FFMPEG_CACHE
+
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     # 1. Check for a bundled binary next to the engine
@@ -34,6 +42,7 @@ def _find_ffmpeg():
     ]
     for c in candidates:
         if os.path.isfile(c) and os.access(c, os.X_OK):
+            _FFMPEG_CACHE = c
             return c
 
     # 2. Check common system paths (macOS GUI apps don't inherit shell PATH)
@@ -43,11 +52,13 @@ def _find_ffmpeg():
     ]
     for c in common_paths:
         if os.path.isfile(c) and os.access(c, os.X_OK):
+            _FFMPEG_CACHE = c
             return c
 
     # 3. Fall back to system PATH
     system_ffmpeg = shutil.which("ffmpeg")
     if system_ffmpeg:
+        _FFMPEG_CACHE = system_ffmpeg
         return system_ffmpeg
 
     raise FileNotFoundError(
@@ -57,7 +68,11 @@ def _find_ffmpeg():
 
 
 def _find_ffprobe():
-    """Locate ffprobe binary with same priority as ffmpeg."""
+    """Locate ffprobe binary with same priority as ffmpeg. Cached at module level."""
+    global _FFPROBE_CACHE
+    if _FFPROBE_CACHE is not None:
+        return _FFPROBE_CACHE
+
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     candidates = [
         os.path.join(base_dir, "dependencies", "bin", "ffprobe"),
@@ -65,6 +80,7 @@ def _find_ffprobe():
     ]
     for c in candidates:
         if os.path.isfile(c) and os.access(c, os.X_OK):
+            _FFPROBE_CACHE = c
             return c
     common_paths = [
         "/opt/homebrew/bin/ffprobe",
@@ -72,12 +88,20 @@ def _find_ffprobe():
     ]
     for c in common_paths:
         if os.path.isfile(c) and os.access(c, os.X_OK):
+            _FFPROBE_CACHE = c
             return c
 
     system_ffprobe = shutil.which("ffprobe")
     if system_ffprobe:
+        _FFPROBE_CACHE = system_ffprobe
         return system_ffprobe
     return None  # Non-fatal — probe is optional
+
+
+# Audio-only extensions that don't need ffprobe (skip probe → faster startup)
+_AUDIO_ONLY_EXTENSIONS = {
+    '.wav', '.mp3', '.flac', '.aac', '.ogg', '.m4a', '.aiff', '.wma', '.opus',
+}
 
 
 # ── Constants ────────────────────────────────────────────────────────────────
@@ -188,57 +212,110 @@ class AudioDecoder:
 
         return True, None
 
+    # ── Quick WAV Header Check ────────────────────────────────────────────
+
+    def _quick_wav_check(self, input_path: str) -> bool:
+        """
+        Fast header-only check for WAV files without invoking ffprobe.
+        Returns True if the file is already 44.1kHz / 16-bit / stereo PCM.
+        Reads only the first 44 bytes (standard WAV header).
+        """
+        try:
+            with open(input_path, 'rb') as f:
+                header = f.read(44)
+            if len(header) < 44:
+                return False
+            # RIFF header
+            if header[0:4] != b'RIFF' or header[8:12] != b'WAVE':
+                return False
+            # fmt chunk — PCM format (1)
+            audio_format = int.from_bytes(header[20:22], 'little')
+            if audio_format != 1:  # PCM
+                return False
+            num_channels = int.from_bytes(header[22:24], 'little')
+            sample_rate = int.from_bytes(header[24:28], 'little')
+            bits_per_sample = int.from_bytes(header[34:36], 'little')
+            return (
+                num_channels == TARGET_CHANNELS
+                and sample_rate == TARGET_SAMPLE_RATE
+                and bits_per_sample == 16
+            )
+        except Exception:
+            return False
+
     # ── Decode ───────────────────────────────────────────────────────────
 
     def decode_to_wav(self, input_path: str) -> str:
         """
         Decode any audio/video file into a standardized WAV via FFmpeg.
         Output: 44.1kHz, 16-bit, stereo PCM WAV.
+
+        Performance: audio-only files skip ffprobe entirely (~0.5-1s saved).
+        The fast-path for perfect WAV files avoids FFmpeg altogether.
         """
         # Validate first
         is_valid, error = self.validate(input_path)
         if not is_valid:
             raise ValueError(error)
 
-        # Probe for diagnostics
-        probe_info = self.probe(input_path)
-        if probe_info.get("probed"):
-            dur = probe_info.get("duration_sec", 0)
-            sr = probe_info.get("audio_sample_rate", "?")
-            ch = probe_info.get("audio_channels", "?")
-            codec = probe_info.get("audio_codec", "?")
-            has_video = probe_info.get("has_video", False)
-            print(f"[{self.__class__.__name__}] Probe: {dur:.1f}s | {sr}Hz | {ch}ch | {codec}"
-                  f"{' | VIDEO DETECTED' if has_video else ''}")
-        else:
-            print(f"[{self.__class__.__name__}] Probe skipped: {probe_info.get('reason', 'unknown')}")
-
+        ext = os.path.splitext(input_path)[1].lower()
+        is_audio_only = ext in _AUDIO_ONLY_EXTENSIONS
         fname = os.path.basename(input_path)
+
+        # Skip ffprobe for audio-only files — saves a subprocess spawn + disk I/O
+        # Only probe video files where we need container/stream info for remux
+        probe_info = {"probed": False, "reason": "audio-only fast path"}
+        if not is_audio_only:
+            probe_info = self.probe(input_path)
+            if probe_info.get("probed"):
+                dur = probe_info.get("duration_sec", 0)
+                sr = probe_info.get("audio_sample_rate", "?")
+                ch = probe_info.get("audio_channels", "?")
+                codec = probe_info.get("audio_codec", "?")
+                has_video = probe_info.get("has_video", False)
+                print(f"[{self.__class__.__name__}] Probe: {dur:.1f}s | {sr}Hz | {ch}ch | {codec}"
+                      f"{' | VIDEO DETECTED' if has_video else ''}")
+
         print(f"[{self.__class__.__name__}] Decoding: {fname}")
 
         # Generate unique output path
         job_id = str(uuid.uuid4())[:8]
         output_wav = os.path.join(self.temp_dir, f"ingest_{job_id}.wav")
 
-        # ── Fast-Path for perfect WAV files ──
-        if probe_info.get("probed"):
-            if (
-                probe_info.get("audio_codec") == "pcm_s16le"
-                and probe_info.get("audio_sample_rate") == TARGET_SAMPLE_RATE
-                and probe_info.get("audio_channels") == TARGET_CHANNELS
-                and not probe_info.get("has_video")
-            ):
-                print(f"[{self.__class__.__name__}] Fast-path: Input is already formatted perfectly. Bypassing FFmpeg.")
-                shutil.copy2(input_path, output_wav)
-                return output_wav
+        # ── Fast-Path for perfect WAV files (no FFmpeg at all) ──
+        if ext == '.wav':
+            # For WAV files, do a quick header check with probe (or trust extension)
+            if probe_info.get("probed"):
+                if (
+                    probe_info.get("audio_codec") == "pcm_s16le"
+                    and probe_info.get("audio_sample_rate") == TARGET_SAMPLE_RATE
+                    and probe_info.get("audio_channels") == TARGET_CHANNELS
+                    and not probe_info.get("has_video")
+                ):
+                    print(f"[{self.__class__.__name__}] Fast-path: Input is already formatted perfectly. Bypassing FFmpeg.")
+                    shutil.copy2(input_path, output_wav)
+                    return output_wav
+            elif is_audio_only:
+                # Audio-only WAV without probe — run a minimal ffprobe just for WAV
+                # to see if we can skip the full decode
+                quick_info = self._quick_wav_check(input_path)
+                if quick_info:
+                    print(f"[{self.__class__.__name__}] Fast-path: WAV already 44.1kHz/16bit/stereo. Bypassing FFmpeg.")
+                    shutil.copy2(input_path, output_wav)
+                    return output_wav
 
-        # Build FFmpeg command
+        # Build FFmpeg command — no -hwaccel for audio-only (saves hardware probe)
         cmd = [
             self.ffmpeg,
+            "-nostdin",               # Don't read stdin (prevents hangs)
             "-y",                     # Overwrite
             "-hide_banner",           # Less noise
             "-loglevel", "error",     # Only errors
-            "-hwaccel", "auto",       # Attempt hardware decoding
+        ]
+        # Only add hwaccel for video files (probing HW capabilities adds latency)
+        if not is_audio_only:
+            cmd.extend(["-hwaccel", "auto"])
+        cmd.extend([
             "-threads", "0",          # Use optimal threads
             "-i", input_path,         # Input
             "-vn",                    # Strip video
@@ -247,7 +324,7 @@ class AudioDecoder:
             "-ar", str(TARGET_SAMPLE_RATE),
             "-ac", str(TARGET_CHANNELS),
             output_wav,
-        ]
+        ])
 
         try:
             result = subprocess.run(

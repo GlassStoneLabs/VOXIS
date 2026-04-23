@@ -25,13 +25,27 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: https://asset.localhost; media-src 'self' asset: https://asset.localhost; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; img-src 'self' asset: https://asset.localhost; media-src 'self' asset: https://asset.localhost blob:; style-src 'self' 'unsafe-inline'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$HOME/**",
+          "$AUDIO/**",
+          "$DESKTOP/**",
+          "$DOWNLOAD/**",
+          "$RESOURCE/**",
+          "$APPDATA/**",
+          "$TEMP/**"
+        ]
+      }
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "resources": {},
+    "resources": {
+      "../../trinity_engine/dependencies/models": "models"
+    },
     "externalBin": [
       "binaries/trinity_v8_core"
     ],

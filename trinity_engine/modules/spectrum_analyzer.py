@@ -14,9 +14,9 @@ class NoiseProfiler:
     Calculates RMS, noise floor dB, spectral centroid, spectral rolloff,
     and dynamic range. Used to auto-compute EQ and denoise aggressiveness.
     """
-
     def __init__(self, device=None):
         self.device = device if device else DeviceOptimizer.get_optimal_device()
+        self._cache = {}
         print(f"[{self.__class__.__name__}] Initializing Analyzer on {self.device}...")
 
     def analyze(self, audio_file_path: str) -> dict:
@@ -24,6 +24,9 @@ class NoiseProfiler:
         Profile noise characteristics from the provided WAV file.
         Returns a dictionary with noise floor metrics and auto-EQ recommendations.
         """
+        if audio_file_path in self._cache:
+            return self._cache[audio_file_path]
+            
         print(f"[{self.__class__.__name__}] Profiling noise floor: {os.path.basename(audio_file_path)}")
 
         try:
@@ -122,6 +125,7 @@ class NoiseProfiler:
                   f"Useful Low: {useful_low_hz:.0f}Hz | "
                   f"Vocal Ratio: {vocal_energy_ratio:.2%}")
 
+            self._cache[audio_file_path] = profile
             return profile
 
         except Exception as e:
@@ -170,10 +174,6 @@ class NoiseProfiler:
             "highpass_hz": round(auto_hpf, 0),
             "vocal_presence_db": round(vocal_db, 1),
         }
-
-        print(f"[NoiseProfiler] Auto-EQ: HPF={eq['highpass_hz']:.0f}Hz | "
-              f"LPF={eq['lowpass_hz']:.0f}Hz | "
-              f"Vocal={eq['vocal_presence_db']:+.1f}dB")
 
         return eq
 

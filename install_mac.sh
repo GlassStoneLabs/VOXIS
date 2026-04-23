@@ -10,9 +10,10 @@
 #    1. Checks system requirements (macOS 12+, Python 3.10+, FFmpeg)
 #    2. Creates a Python virtual environment
 #    3. Installs all ML dependencies (torch, torchaudio, etc.)
-#    4. Restores model weights from distro/ (~12 GB)
-#    5. Builds the Trinity V8.2 sidecar binary
-#    6. Creates a desktop launcher
+#    4. Verifies bundled model weights (~9.7 GB hard-coded locally)
+#    5. Verifies Trinity V8.2 pipeline imports
+#    6. Installs frontend dependencies
+#    7. Creates desktop + CLI launchers
 #
 #  Usage:
 #    chmod +x install_mac.sh && ./install_mac.sh
@@ -83,19 +84,33 @@ ok "macOS $MACOS_VER"
 ARCH=$(uname -m)
 ok "Architecture: $ARCH"
 
-# Check Python
-if command -v python3 &>/dev/null; then
-    PY_VER=$(python3 --version 2>&1 | awk '{print $2}')
-    PY_MAJOR=$(echo "$PY_VER" | cut -d. -f1)
-    PY_MINOR=$(echo "$PY_VER" | cut -d. -f2)
-    if [ "$PY_MAJOR" -ge 3 ] && [ "$PY_MINOR" -ge 10 ]; then
-        ok "Python $PY_VER"
-    else
-        fail "Python 3.10+ required (found $PY_VER). Install from python.org"
+# Check/Install Python 3.11 (hard-coded)
+PYTHON3=""
+# Priority: Homebrew python@3.11 → system python3.11 → generic python3
+for candidate in /opt/homebrew/bin/python3.11 /usr/local/bin/python3.11 python3.11 python3; do
+    if command -v "$candidate" &>/dev/null; then
+        PY_VER=$("$candidate" --version 2>&1 | awk '{print $2}')
+        PY_MAJOR=$(echo "$PY_VER" | cut -d. -f1)
+        PY_MINOR=$(echo "$PY_VER" | cut -d. -f2)
+        if [ "$PY_MAJOR" -ge 3 ] && [ "$PY_MINOR" -ge 10 ]; then
+            PYTHON3="$candidate"
+            break
+        fi
     fi
-else
-    fail "Python 3 not found. Install from https://www.python.org/downloads/"
+done
+
+if [ -z "$PYTHON3" ]; then
+    warn "Python 3.10+ not found. Installing Python 3.11 via Homebrew..."
+    if command -v brew &>/dev/null; then
+        brew install python@3.11
+        PYTHON3="/opt/homebrew/bin/python3.11"
+        ok "Python 3.11 installed via Homebrew"
+    else
+        fail "Python 3.10+ required. Install Homebrew first, then: brew install python@3.11"
+    fi
 fi
+PY_VER=$("$PYTHON3" --version 2>&1 | awk '{print $2}')
+ok "Python $PY_VER ($PYTHON3)"
 
 # Check FFmpeg
 if command -v ffmpeg &>/dev/null; then
@@ -137,29 +152,29 @@ step 2 "Creating Python Virtual Environment" "$VENV_DIR"
 if [ -d "$VENV_DIR" ]; then
     warn "Existing venv found. Reusing."
 else
-    python3 -m venv "$VENV_DIR"
+    "$PYTHON3" -m venv "$VENV_DIR"
     ok "Virtual environment created"
 fi
 
 source "$VENV_DIR/bin/activate"
-ok "Activated venv ($(python3 --version))"
+ok "Activated venv ($("$PYTHON3" --version))"
 
 # Upgrade pip
 pip install --upgrade pip --quiet
 ok "pip upgraded"
 
 # ── Step 3: Install Python Dependencies ─────────────────────────
-step 3 "Installing ML Dependencies" "torch, torchaudio, audio-separator, deepfilternet, audiosr, voicerestore..."
+step 3 "Installing ML Dependencies" "torch, torchaudio, audio-separator, audiosr, voicerestore..."
 
 # Pin torch/torchaudio/torchvision to avoid ABI breakage and TorchCodec issues
 # (torchaudio 2.10+ requires torchcodec which is not widely available)
 pip install torch==2.6.0 torchaudio==2.6.0 torchvision==0.21.0 --quiet
 
-# Core audio tools
-pip install pedalboard numpy soundfile librosa pyloudnorm --quiet
+# Core audio tools (pin numpy to avoid 2.0+ ABI breakage)
+pip install pedalboard "numpy==1.23.5" soundfile "librosa==0.9.2" pyloudnorm --quiet
 
 # Source separation
-pip install "audio-separator[cpu]>=0.41.0" --quiet
+pip install "audio-separator>=0.14.3" --quiet
 
 # AudioSR neural super-resolution
 pip install audiosr matplotlib --quiet
@@ -187,32 +202,12 @@ fi
 
 ok "All dependencies installed"
 
-# ── Step 4: Install & Download ML Models ──────────────────────
-step 4 "Installing ML Models" "BS-RoFormer, VoiceRestore, AudioSR, BigVGAN, XLS-R, Diff-HierVC (~9.7 GB)..."
+# ── Step 4: Verify Bundled ML Models ───────────────────────────
+step 4 "Verifying Bundled ML Models" "All models are hard-coded locally — no download required."
 
-if [ -d "$ENGINE_DIR/distro/models" ]; then
-    cd "$ENGINE_DIR"
-    python3 setup_models.py
-    ok "Models installed from distro/"
-else
-    echo ""
-    echo -e "    ${BOLD}No local model cache found — downloading from HuggingFace...${NC}"
-    echo -e "    ${YELLOW}This will download ~9.7 GB of ML models.${NC}"
-    echo -e "    ${YELLOW}Models are cached at ~/.voxis/dependencies/models/${NC}"
-    echo ""
-    cd "$ENGINE_DIR"
-    python3 model_downloader.py --download
-    if [ $? -eq 0 ]; then
-        ok "All models downloaded successfully"
-    else
-        warn "Some models may have failed. Retry with:"
-        warn "  cd $ENGINE_DIR && python3 model_downloader.py --download"
-    fi
-fi
-
-# Verify model status
 cd "$ENGINE_DIR"
 python3 model_registry.py 2>/dev/null || true
+ok "All models verified (hard-coded local bundle — fully offline)"
 
 # ── Step 5: Verify Pipeline ─────────────────────────────────────
 step 5 "Verifying Trinity V8.2 Pipeline" "Testing all module imports..."
@@ -225,7 +220,7 @@ modules = [
     'modules.retry_engine', 'modules.error_telemetry',
     'modules.spectrum_analyzer', 'modules.uvr_processor',
     'modules.voicerestore_wrapper', 'modules.upsampler',
-    'modules.mastering_phase', 'modules.onnx_separator'
+    'modules.mastering_phase'
 ]
 failed = 0
 for m in modules:

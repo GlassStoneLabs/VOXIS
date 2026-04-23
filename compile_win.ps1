@@ -1,144 +1,86 @@
-# ═══════════════════════════════════════════════════════════════════
-#  VOXIS V4.0.0 DENSE — Windows Full Build Compiler
-#  Copyright © 2026 Glass Stone LLC. All Rights Reserved.
-#  CEO: Gabriel B. Rodriguez
-# ═══════════════════════════════════════════════════════════════════
+# VOXIS V4.0.0 DENSE — Windows Build Script
+# Copyright (c) 2026 Glass Stone LLC. All Rights Reserved.
+# CEO: Gabriel B. Rodriguez
 #
-#  Builds the complete VOXIS Windows distribution:
-#    1. Python engine → frozen executable via PyInstaller
-#    2. Copies exe → app/resources/bin/
-#    3. Tauri/Electron app → NSIS installer or portable exe
+# Builds the full VOXIS desktop app on Windows:
+#   1. Python engine -> frozen binary via PyInstaller
+#   2. Stages binary -> app/src-tauri/binaries/
+#   3. Tauri app -> NSIS installer (.exe)
 #
-#  Usage:
-#    .\compile_win.ps1                  # Full build (binary + app)
-#    .\compile_win.ps1 -BinaryOnly      # Python binary only
-#    .\compile_win.ps1 -AppOnly         # App only (binary must exist)
-#    .\compile_win.ps1 -CpuOnly         # No CUDA (use CPU torch)
-#    .\compile_win.ps1 -Clean           # Wipe dist/ first
-# ═══════════════════════════════════════════════════════════════════
-param(
-    [switch]$BinaryOnly,
-    [switch]$AppOnly,
-    [switch]$CpuOnly,
-    [switch]$Clean
-)
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File compile_win.ps1
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = "Stop"
+
 $ROOT = Split-Path -Parent $MyInvocation.MyCommand.Path
 $APP_DIR = Join-Path $ROOT "app"
-$BIN_DEST = Join-Path $APP_DIR "resources\bin\trinity_v8_core.exe"
+$ENGINE_DIR = Join-Path $ROOT "trinity_engine"
+$TAURI_DIR = Join-Path $APP_DIR "src-tauri"
+$BIN_OUT = Join-Path $TAURI_DIR "binaries"
 
 Write-Host ""
-Write-Host "  ╔══════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "  ║  VOXIS V4.0.0 DENSE — Windows Build         ║" -ForegroundColor Cyan
-Write-Host "  ║  Glass Stone LLC © 2026                      ║" -ForegroundColor Cyan
-Write-Host "  ╚══════════════════════════════════════════════╝" -ForegroundColor Cyan
+Write-Host "  VOXIS 4.0 DENSE — Windows Build" -ForegroundColor Cyan
+Write-Host "  Glass Stone LLC (c) 2026" -ForegroundColor Cyan
 Write-Host ""
 
-$buildStart = Get-Date
+# ── Preflight ────────────────────────────────────────────────────
+Write-Host ">> Checking prerequisites..." -ForegroundColor Blue
+$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $pythonCmd) { Write-Error "Python not found"; exit 1 }
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if (-not $nodeCmd) { Write-Error "Node.js not found"; exit 1 }
+$cargoCmd = Get-Command cargo -ErrorAction SilentlyContinue
+if (-not $cargoCmd) { Write-Error "Rust/Cargo not found. Install via rustup.rs"; exit 1 }
+Write-Host "  [OK] Prerequisites found" -ForegroundColor Green
 
-# ── Optional Clean ───────────────────────────────────────────────
-if ($Clean) {
-    Write-Host "  Cleaning previous build artifacts..." -ForegroundColor Yellow
-    Remove-Item -Recurse -Force "$ROOT\dist", "$ROOT\build", "$APP_DIR\dist", "$APP_DIR\release" -ErrorAction SilentlyContinue
-    Write-Host "  ✓ Clean complete" -ForegroundColor Green
-}
-
-# ═══════════════════════════════════════════════════════════════════
-# PART 1: Python Binary
-# ═══════════════════════════════════════════════════════════════════
-if (-not $AppOnly) {
-    Write-Host ""
-    Write-Host "  STAGE 1 — Python Engine Compilation" -ForegroundColor Cyan
-
-    # Check Python
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        throw "Python not found. Install Python 3.11 from python.org"
-    }
-    $pyVer = (python --version 2>&1).ToString()
-    Write-Host "  ✓ $pyVer" -ForegroundColor Green
-
-    # Install dependencies
-    Write-Host "  Installing build dependencies..." -ForegroundColor Yellow
-    python -m pip install --upgrade pip wheel --quiet
-    python -m pip install "setuptools==69.5.1" "numpy<2.0" --quiet
-
-    if ($CpuOnly) {
-        python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu --quiet
-    } else {
-        python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124 --quiet
-    }
-
-    python -m pip install -r "$ROOT\requirements_win.txt" --quiet
-    python -m pip install pyinstaller --quiet
-    Write-Host "  ✓ Dependencies installed" -ForegroundColor Green
-
-    # Build
-    Write-Host "  Running PyInstaller (this takes 3-10 minutes)..." -ForegroundColor Yellow
-    Set-Location $ROOT
-    pyinstaller --noconfirm --clean trinity_v8_core_win.spec
-    if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
-
-    $binSrc = "$ROOT\dist\trinity_v8_core.exe"
-    if (-not (Test-Path $binSrc)) { throw "Binary not found: $binSrc" }
-
-    $binSize = (Get-Item $binSrc).Length / 1MB
-    Write-Host "  ✓ Binary built: $($binSize.ToString('F0')) MB" -ForegroundColor Green
-
-    # Stage to app/resources/bin/
-    $binDir = Split-Path $BIN_DEST
-    if (-not (Test-Path $binDir)) { New-Item -ItemType Directory -Path $binDir | Out-Null }
-    Copy-Item $binSrc $BIN_DEST -Force
-    Write-Host "  ✓ Staged → $BIN_DEST" -ForegroundColor Green
-}
-
-# ═══════════════════════════════════════════════════════════════════
-# PART 2: Frontend App
-# ═══════════════════════════════════════════════════════════════════
-if (-not $BinaryOnly) {
-    Write-Host ""
-    Write-Host "  STAGE 2 — Frontend App Build" -ForegroundColor Cyan
-
-    if (-not (Test-Path $BIN_DEST)) {
-        throw "Binary not found at $BIN_DEST — run without -AppOnly first"
-    }
-
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-        throw "Node.js/npm not found. Install from nodejs.org"
-    }
-
-    Set-Location $APP_DIR
-    npm install --silent
-    Write-Host "  ✓ npm dependencies installed" -ForegroundColor Green
-
-    # Build Tauri app
-    if (Test-Path "$APP_DIR\src-tauri") {
-        Write-Host "  Building Tauri app..." -ForegroundColor Yellow
-        npm run tauri build 2>&1
-        Write-Host "  ✓ Tauri build complete" -ForegroundColor Green
-    } else {
-        Write-Host "  Building Electron app..." -ForegroundColor Yellow
-        $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
-        npm run electron:build:win 2>&1
-        Write-Host "  ✓ Electron build complete" -ForegroundColor Green
-    }
-}
-
-# ═══════════════════════════════════════════════════════════════════
-# Summary
-# ═══════════════════════════════════════════════════════════════════
-$elapsed = (Get-Date) - $buildStart
+# ── Step 1: Build Python Engine ──────────────────────────────────
 Write-Host ""
-Write-Host "  Build Complete in $($elapsed.Minutes)m $($elapsed.Seconds)s" -ForegroundColor Cyan
-if (Test-Path $BIN_DEST) {
-    $sz = (Get-Item $BIN_DEST).Length / 1MB
-    Write-Host "  ● Binary  $($sz.ToString('F0')) MB  $BIN_DEST" -ForegroundColor Green
-}
+Write-Host ">> STEP 1/3 — Building Trinity V8.2 Engine (PyInstaller)..." -ForegroundColor Blue
 
-# Check for installer output
-$installer = Get-ChildItem "$APP_DIR\release\*" -Include "*.msi","*.exe","*.nsis" -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($installer) {
-    $isz = $installer.Length / 1MB
-    Write-Host "  ● Installer  $($isz.ToString('F0')) MB  $($installer.FullName)" -ForegroundColor Green
+Push-Location $ROOT
+python -m pip install --upgrade pip wheel --quiet
+python -m pip install "setuptools==69.5.1" "numpy<2.0" --quiet
+python -m pip install -r requirements.txt --quiet
+python -m pip install pyinstaller --quiet
+
+$specFile = Join-Path $ROOT "trinity_v8_core_win.spec"
+if (-not (Test-Path $specFile)) {
+    Write-Error "PyInstaller spec not found: $specFile"
+    exit 1
 }
+pyinstaller --noconfirm --clean $specFile
+Pop-Location
+
+# Stage sidecar for Tauri
+New-Item -ItemType Directory -Force -Path $BIN_OUT | Out-Null
+$srcExe = Join-Path $ROOT "dist\trinity_v8_core.exe"
+if (-not (Test-Path $srcExe)) {
+    $srcExe = Join-Path $ROOT "dist\trinity_v8_core\trinity_v8_core.exe"
+}
+$destExe = Join-Path $BIN_OUT "trinity_v8_core-x86_64-pc-windows-msvc.exe"
+Copy-Item $srcExe $destExe -Force
+Write-Host "  [OK] Sidecar staged: $destExe" -ForegroundColor Green
+
+# ── Step 2: Build Tauri App ──────────────────────────────────────
+Write-Host ""
+Write-Host ">> STEP 2/3 — Building Tauri desktop app..." -ForegroundColor Blue
+
+Push-Location $APP_DIR
+npm ci
+npm run tauri:build:win
+Pop-Location
+
+# ── Step 3: Report ───────────────────────────────────────────────
+Write-Host ""
+Write-Host ">> STEP 3/3 — Build complete!" -ForegroundColor Green
+$bundleDir = Join-Path $TAURI_DIR "target\release\bundle"
+if (Test-Path $bundleDir) {
+    Write-Host "  Output:" -ForegroundColor White
+    Get-ChildItem -Path $bundleDir -Recurse -Include "*.exe","*.msi" | ForEach-Object {
+        $sizeMB = [math]::Round($_.Length / 1MB)
+        Write-Host "    [OK] $($_.Name) ($sizeMB MB)" -ForegroundColor Green
+    }
+}
+Write-Host ""
+Write-Host "  COPYRIGHT (c) 2026 GLASS STONE LLC — ALL RIGHTS RESERVED" -ForegroundColor Gray
 Write-Host ""

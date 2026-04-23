@@ -4,19 +4,21 @@ VOXIS V4.0.0 DENSE — Cross-Platform Installer
 Copyright © 2026 Glass Stone LLC. All Rights Reserved.
 CEO: Gabriel B. Rodriguez
 
-Auto-installs Python venv, all pip dependencies, downloads ~9.7 GB of ML
-models (BS-RoFormer, VoiceRestore, AudioSR, BigVGAN, XLS-R, Diff-HierVC),
-builds the PyInstaller sidecar binary, and installs the Tauri frontend.
+Auto-installs Python 3.11 venv, all pip dependencies, verifies bundled
+ML models (~9.7 GB hard-coded locally), builds the PyInstaller sidecar
+binary, and installs the Tauri frontend.
+
+All models are pre-installed — no network access required. Fully offline.
+Python 3.11 is auto-detected or installed via Homebrew on macOS.
 
 Supports: macOS (arm64/x86_64) and Windows (x64).
 
 Usage:
     python3 install.py              # Full install
-    python3 install.py --models     # Download models only
+    python3 install.py --models     # Verify bundled models
     python3 install.py --deps       # Install Python deps only
     python3 install.py --build      # Build sidecar binary only
     python3 install.py --check      # Verify installation
-    python3 install.py --no-models  # Skip model download (do everything else)
 """
 
 import os
@@ -41,8 +43,30 @@ IS_MACOS = platform.system() == "Darwin"
 IS_LINUX = platform.system() == "Linux"
 ARCH = platform.machine()
 
+# Hard-coded Python 3.11 paths — search for best available
 PYTHON = "python" if IS_WINDOWS else "python3"
+PYTHON_CANDIDATES = (
+    [r"C:\Python311\python.exe", r"C:\Program Files\Python311\python.exe", "python3.11", "python"]
+    if IS_WINDOWS else
+    ["/opt/homebrew/bin/python3.11", "/usr/local/bin/python3.11", "python3.11", "python3"]
+)
 PIP = None  # Set after venv creation
+
+def _find_python():
+    """Find the best Python 3.10+ interpreter."""
+    global PYTHON
+    for candidate in PYTHON_CANDIDATES:
+        full = shutil.which(candidate) or candidate
+        if os.path.isfile(full):
+            try:
+                ver = subprocess.check_output([full, "--version"], text=True, stderr=subprocess.STDOUT).strip()
+                parts = ver.split()[-1].split(".")
+                if int(parts[0]) >= 3 and int(parts[1]) >= 10:
+                    PYTHON = full
+                    return full
+            except Exception:
+                continue
+    return PYTHON
 
 MIN_PYTHON = (3, 10)
 MIN_DISK_GB = 15
@@ -166,13 +190,27 @@ def check_system():
 
     ok(f"Architecture: {ARCH}")
 
-    # Python
-    py_ver = sys.version_info
-    if py_ver >= MIN_PYTHON:
-        ok(f"Python {py_ver.major}.{py_ver.minor}.{py_ver.micro}")
-    else:
-        fail(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required "
-             f"(found {py_ver.major}.{py_ver.minor}). Install from python.org")
+    # Python — find best 3.10+ interpreter (prefer 3.11)
+    found_py = _find_python()
+    try:
+        ver_out = subprocess.check_output([found_py, "--version"], text=True).strip()
+        ok(f"{ver_out} ({found_py})")
+    except Exception:
+        py_ver = sys.version_info
+        if py_ver >= MIN_PYTHON:
+            ok(f"Python {py_ver.major}.{py_ver.minor}.{py_ver.micro}")
+        else:
+            if IS_MACOS and shutil.which("brew"):
+                warn("Python 3.10+ not found. Installing Python 3.11 via Homebrew...")
+                try:
+                    run(["brew", "install", "python@3.11"], capture_output=False)
+                    _find_python()
+                    ok("Python 3.11 installed via Homebrew")
+                except Exception:
+                    fail("Failed to install Python 3.11. Run: brew install python@3.11")
+            else:
+                fail(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required "
+                     f"(found {py_ver.major}.{py_ver.minor}). Install from python.org")
 
     # FFmpeg
     ffmpeg_path = shutil.which("ffmpeg")
@@ -308,8 +346,8 @@ def setup_venv():
     if VENV_DIR.exists():
         warn("Existing venv found. Reusing.")
     else:
-        run([sys.executable, "-m", "venv", str(VENV_DIR)])
-        ok("Virtual environment created")
+        run([PYTHON, "-m", "venv", str(VENV_DIR)])
+        ok(f"Virtual environment created (using {PYTHON})")
 
     # Determine pip/python paths inside venv
     if IS_WINDOWS:
@@ -404,54 +442,30 @@ def install_deps():
 
 # ── Step 4: Download ML Models ────────────────────────────────────────────
 
-def download_models():
-    step("Downloading ML Models",
-         f"~{TOTAL_MODEL_SIZE_GB} GB: BS-RoFormer, VoiceRestore, AudioSR, BigVGAN, XLS-R, Diff-HierVC...")
+def verify_models():
+    step("Verifying Bundled ML Models",
+         "All models are hard-coded locally — no download required.")
 
-    # Check for local distro/ first
-    distro_dir = ENGINE_DIR / "distro" / "models"
-    if distro_dir.is_dir():
-        print("    Found local distro/models/ — installing from disk...")
-        venv_py = str(VENV_DIR / ("Scripts" if IS_WINDOWS else "bin") /
-                      ("python.exe" if IS_WINDOWS else "python3"))
-        try:
-            run([venv_py, str(ENGINE_DIR / "setup_models.py")],
-                capture_output=False, cwd=str(ENGINE_DIR))
-            ok("Models installed from distro/")
-            return
-        except Exception as e:
-            warn(f"Local install failed ({e}), falling back to download...")
-
-    # Download via model_downloader.py
     venv_py = str(VENV_DIR / ("Scripts" if IS_WINDOWS else "bin") /
                   ("python.exe" if IS_WINDOWS else "python3"))
 
-    print()
-    print(f"    {'='*55}")
-    print(f"    Downloading {TOTAL_MODEL_SIZE_GB} GB of ML models...")
-    print(f"    This will take a while depending on your connection.")
-    print(f"    Models are cached at ~/.voxis/dependencies/models/")
-    print(f"    {'='*55}")
-    print()
-
-    downloader = ENGINE_DIR / "model_downloader.py"
-    if not downloader.exists():
-        fail(f"Model downloader not found: {downloader}")
-
-    try:
-        result = run(
-            [venv_py, str(downloader), "--download"],
-            capture_output=False,
-            cwd=str(ENGINE_DIR),
-            check=False,
-        )
-        if result and result.returncode == 0:
-            ok("All models downloaded successfully")
-        else:
-            warn("Some models may have failed. You can retry with: python install.py --models")
-    except Exception as e:
-        warn(f"Model download encountered issues: {e}")
-        warn("Retry with: python install.py --models")
+    registry = ENGINE_DIR / "model_registry.py"
+    if registry.exists():
+        try:
+            result = run(
+                [venv_py, str(registry)],
+                capture_output=False,
+                cwd=str(ENGINE_DIR),
+                check=False,
+            )
+            if result and result.returncode == 0:
+                ok("All bundled models verified (fully offline — no network required)")
+            else:
+                warn("Some models may be missing from the bundle.")
+        except Exception:
+            warn("Model verification skipped")
+    else:
+        warn("model_registry.py not found")
 
 
 # ── Step 5: Verify Pipeline ──────────────────────────────────────────────
@@ -470,7 +484,7 @@ modules = [
     'modules.retry_engine', 'modules.error_telemetry',
     'modules.spectrum_analyzer', 'modules.uvr_processor',
     'modules.voicerestore_wrapper', 'modules.upsampler',
-    'modules.mastering_phase', 'modules.onnx_separator'
+    'modules.mastering_phase'
 ]
 failed = 0
 for m in modules:
@@ -513,7 +527,8 @@ def build_sidecar():
     pip_install("pyinstaller")
     ok("PyInstaller installed")
 
-    spec_file = INSTALL_DIR / "trinity_v8_core.spec"
+    spec_name = "trinity_v8_core_win.spec" if IS_WINDOWS else "trinity_v8_core.spec"
+    spec_file = INSTALL_DIR / spec_name
     if not spec_file.exists():
         warn(f"PyInstaller spec not found ({spec_file}). Skipping sidecar build.")
         warn("The sidecar binary must be built separately.")
@@ -717,23 +732,23 @@ def complete_banner():
     print(GREEN("╚══════════════════════════════════════════════════════════════╝"))
     print()
 
-    if IS_WINDOWS:
-        print(f"  {BOLD('To launch:')}")
-        print(f"    {CYAN('•')} Double-click {CYAN('VOXIS.bat')} (Desktop App)")
-        print(f"    {CYAN('•')} Or from terminal:")
-        print(f"      voxis-cli.bat --input audio.wav --output restored.wav")
-    else:
-        print(f"  {BOLD('To launch:')}")
-        print(f"    {CYAN('•')} Double-click {CYAN('VOXIS.command')} (Desktop App)")
-        print(f"    {CYAN('•')} Or from terminal:")
-        print(f"      ./voxis-cli.sh --input audio.wav --output restored.wav")
-
+    print(f"  {BOLD('Build the desktop app:')}")
+    print(f"    {CYAN('•')} python3 install.py --app")
+    print(f"    {CYAN('•')} Or: make build")
     print()
-    print(f"  {BOLD('Quick Test:')}")
+
+    print(f"  {BOLD('Run in development mode:')}")
+    print(f"    {CYAN('•')} cd app && npm run tauri:dev")
+    print(f"    {CYAN('•')} Or: make dev")
+    print()
+
     if IS_WINDOWS:
-        print(f"    voxis-cli.bat --input <any_audio_file> --output output.wav")
+        print(f"  {BOLD('CLI mode:')}")
+        print(f"    {CYAN('•')} voxis-cli.bat --input audio.wav --output restored.wav")
     else:
-        print(f"    ./voxis-cli.sh --input <any_audio_file> --output output.wav")
+        print(f"  {BOLD('CLI mode:')}")
+        print(f"    {CYAN('•')} ./voxis-cli.sh --input audio.wav --output restored.wav")
+
     print()
     print(f"  © 2026 Glass Stone LLC — CEO: Gabriel B. Rodriguez")
     print()
@@ -746,17 +761,17 @@ def main():
         description="VOXIS V4.0.0 DENSE — Cross-Platform Installer"
     )
     parser.add_argument("--models", action="store_true",
-                        help="Download ML models only")
+                        help="Verify bundled ML models")
     parser.add_argument("--deps", action="store_true",
                         help="Install Python dependencies only")
     parser.add_argument("--build", action="store_true",
                         help="Build sidecar binary only")
     parser.add_argument("--check", action="store_true",
                         help="Check installation status")
-    parser.add_argument("--no-models", action="store_true",
-                        help="Skip model download")
     parser.add_argument("--no-build", action="store_true",
                         help="Skip sidecar binary build")
+    parser.add_argument("--app", action="store_true",
+                        help="Build the full desktop app (sidecar + Tauri bundle)")
     args = parser.parse_args()
 
     banner()
@@ -769,7 +784,7 @@ def main():
 
     if args.models:
         setup_venv()
-        download_models()
+        verify_models()
         return
 
     if args.deps:
@@ -782,20 +797,46 @@ def main():
         build_sidecar()
         return
 
+    if args.app:
+        # Full desktop app build: deps → sidecar → Tauri bundle
+        global _current_step
+        check_system()
+        setup_venv()
+        install_deps()
+        verify_models()
+        build_sidecar()
+        install_frontend()
+        # Build Tauri desktop app
+        step("Building Tauri Desktop App", "Compiling Rust + bundling DMG/EXE...")
+        if shutil.which("cargo"):
+            try:
+                build_cmd = "tauri:build:mac" if IS_MACOS else ("tauri:build:win" if IS_WINDOWS else "tauri:build")
+                run(["npm", "run", build_cmd], capture_output=False, cwd=str(APP_DIR), check=True)
+                ok("Tauri desktop app built successfully")
+                bundle_dir = APP_DIR / "src-tauri" / "target" / "release" / "bundle"
+                if bundle_dir.exists():
+                    print(f"\n    {BOLD('Output:')}")
+                    for ext in ("*.dmg", "*.exe", "*.deb", "*.AppImage"):
+                        for f in bundle_dir.rglob(ext):
+                            size_mb = f.stat().st_size / (1024 * 1024)
+                            print(f"    {GREEN('>')} {f.name} ({size_mb:.0f} MB)")
+            except Exception as e:
+                warn(f"Tauri build failed: {e}")
+                warn("Ensure Rust is installed: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh")
+        else:
+            warn("Rust/Cargo not found. Install via: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh")
+        complete_banner()
+        return
+
     # Full install
     global TOTAL_STEPS
-    if args.no_models:
-        TOTAL_STEPS -= 1
     if args.no_build:
         TOTAL_STEPS -= 1
 
     check_system()
     setup_venv()
     install_deps()
-
-    if not args.no_models:
-        download_models()
-
+    verify_models()
     verify_pipeline()
 
     if not args.no_build:

@@ -20,7 +20,7 @@ import torchaudio
 import numpy as np
 from torch.nn import functional as F
 
-from .path_utils import get_engine_base_dir
+from .path_utils import get_engine_base_dir, get_models_base, download_file_with_debug, snapshot_download_with_debug
 from .device_utils import DeviceOptimizer
 
 
@@ -34,9 +34,10 @@ PAD_MULTIPLE = 1280  # n_fft / win_length
 MAX_CHUNK_SEC = 15
 OVERLAP_SEC = 2
 
-# Diffusion timesteps (reduced from original 30/6 for speed; 12/8 is good quality)
-DEFAULT_PITCH_STEPS = 12
-DEFAULT_VOICE_STEPS = 8
+# Diffusion timesteps — higher = cleaner output but slower processing
+# Original paper defaults: pitch=30, voice=6. Increased voice for thorough denoising.
+DEFAULT_PITCH_STEPS = 30
+DEFAULT_VOICE_STEPS = 16
 
 
 class DiffHierVCWrapper:
@@ -63,11 +64,13 @@ class DiffHierVCWrapper:
         self._device = None
 
         # Paths
-        base = get_engine_base_dir()
-        self._weights_dir = os.path.join(base, "dependencies", "models", "diff_hiervc")
-        self._ext_dir = os.path.join(
-            os.path.dirname(__file__), "external", "diff_hiervc"
-        )
+        self._weights_dir = os.path.join(get_models_base(), "diff_hiervc")
+        if getattr(sys, 'frozen', False):
+            self._ext_dir = os.path.join(sys._MEIPASS, "modules", "external", "diff_hiervc")
+        else:
+            self._ext_dir = os.path.join(
+                os.path.dirname(__file__), "external", "diff_hiervc"
+            )
 
     # ── Lazy Loading ─────────────────────────────────────────────────────────
 
@@ -125,8 +128,49 @@ class DiffHierVCWrapper:
         ).to(self._device)
 
         # Load Wav2vec2 (XLS-R-300M) — frozen feature extractor
+        # In frozen mode, 'model' is VoiceRestore's model.py (not a package).
+        # Register diff_hiervc's model/ as a proper package via importlib.
+        import importlib.util
+        _model_pkg_dir = os.path.join(self._ext_dir, "model")
+        _module_pkg_dir = os.path.join(self._ext_dir, "module")
+
+        # Register 'module' package (diff_hiervc/module/)
+        if "module" not in sys.modules or not hasattr(sys.modules.get("module"), "__path__"):
+            _mod_pkg = type(sys)("module")
+            _mod_pkg.__path__ = [_module_pkg_dir]
+            _mod_pkg.__package__ = "module"
+            sys.modules["module"] = _mod_pkg
+            # Load module.modules, module.utils, etc.
+            for sub in ("commons", "modules", "utils", "transforms", "attentions"):
+                _sub_path = os.path.join(_module_pkg_dir, f"{sub}.py")
+                if os.path.exists(_sub_path):
+                    _sub_spec = importlib.util.spec_from_file_location(f"module.{sub}", _sub_path)
+                    _sub_mod = importlib.util.module_from_spec(_sub_spec)
+                    sys.modules[f"module.{sub}"] = _sub_mod
+                    _sub_spec.loader.exec_module(_sub_mod)
+
+        # Register 'model' as a package (diff_hiervc/model/) — override frozen module
+        _model_pkg = type(sys)("model")
+        _model_pkg.__path__ = [_model_pkg_dir]
+        _model_pkg.__package__ = "model"
+        sys.modules["model"] = _model_pkg
+        # Load all submodules that diffhiervc.py needs
+        for sub in ("base", "diffusion_mel", "diffusion_f0", "diffusion_module",
+                     "styleencoder", "diffhiervc"):
+            _sub_path = os.path.join(_model_pkg_dir, f"{sub}.py")
+            if os.path.exists(_sub_path):
+                _sub_spec = importlib.util.spec_from_file_location(f"model.{sub}", _sub_path)
+                _sub_mod = importlib.util.module_from_spec(_sub_spec)
+                sys.modules[f"model.{sub}"] = _sub_mod
+                _sub_spec.loader.exec_module(_sub_mod)
+
         from model.diffhiervc import DiffHierVC, Wav2vec2
         print("[GS-REFINE] Loading XLS-R-300M content encoder...")
+        
+        # JIT Download XLS-R-300M
+        hf_cache_dir = os.path.join(get_models_base(), "huggingface")
+        snapshot_download_with_debug("facebook/wav2vec2-xls-r-300m", hf_cache_dir, "XLS-R-300M (Content Encoder)")
+
         self._w2v = Wav2vec2().to(self._device)
 
         # Load DiffHierVC model
@@ -141,11 +185,9 @@ class DiffHierVCWrapper:
         ).to(self._device)
 
         model_path = os.path.join(self._weights_dir, "model_diffhier.pth")
-        if not os.path.exists(model_path):
-            raise FileNotFoundError(
-                f"[GS-REFINE] Model weights not found: {model_path}\n"
-                "Run setup_models.py or download manually."
-            )
+        model_url = "https://huggingface.co/subatomicseer/diffhiervc_checkpoints/resolve/main/ckpt/model_diffhier.pth"
+        download_file_with_debug(model_url, model_path, "GS-REFINE (Diff-HierVC)")
+        
         checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
         # Handle both raw state_dict and wrapped checkpoint formats
         state_dict = checkpoint.get("model", checkpoint)
@@ -155,6 +197,19 @@ class DiffHierVCWrapper:
 
         # Load BigvGAN vocoder (BigvGAN wraps Generator as .dec)
         print("[GS-REFINE] Loading BigvGAN vocoder...")
+        # Register vocoder package from diff_hiervc/vocoder/
+        _voc_dir = os.path.join(self._ext_dir, "vocoder")
+        if "vocoder" not in sys.modules or not hasattr(sys.modules.get("vocoder"), "__path__"):
+            _voc_pkg = type(sys)("vocoder")
+            _voc_pkg.__path__ = [_voc_dir]
+            sys.modules["vocoder"] = _voc_pkg
+        for sub in ("activations", "modules", "bigvgan", "hifigan"):
+            _vp = os.path.join(_voc_dir, f"{sub}.py")
+            if os.path.exists(_vp) and f"vocoder.{sub}" not in sys.modules:
+                _vs = importlib.util.spec_from_file_location(f"vocoder.{sub}", _vp)
+                _vm = importlib.util.module_from_spec(_vs)
+                sys.modules[f"vocoder.{sub}"] = _vm
+                _vs.loader.exec_module(_vm)
         from vocoder.bigvgan import BigvGAN as BigvGANVoc
         segment_size = self._hps.train.segment_size // self._hps.data.hop_length
         # HParams → dict for **kwargs unpacking
@@ -166,8 +221,9 @@ class DiffHierVCWrapper:
         ).to(self._device)
 
         voc_path = os.path.join(self._weights_dir, "voc_bigvgan.pth")
-        if not os.path.exists(voc_path):
-            raise FileNotFoundError(f"[GS-REFINE] Vocoder weights not found: {voc_path}")
+        voc_url = "https://huggingface.co/subatomicseer/diffhiervc_checkpoints/resolve/main/vocoder/voc_bigvgan.pth"
+        download_file_with_debug(voc_url, voc_path, "GS-REFINE Vocoder (BigvGAN 16kHz)")
+        
         load_checkpoint(voc_path, self._vocoder, None)
         self._vocoder.eval()
         self._vocoder.dec.remove_weight_norm()

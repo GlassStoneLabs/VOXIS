@@ -25,17 +25,17 @@ interface Step {
 
 // ── Constants ───────────────────────────────────────────────────────────────
 const STEPS: Step[] = [
-  { id: 1, label: 'GATEWAY',  sublabel: 'FFmpeg Universal Decode',       matchStr: '[1/6]',
+  { id: 1, label: 'GATEWAY',  sublabel: 'FFmpeg Universal Decode',       matchStr: '[1/7]',
     description: 'Decodes any audio or video format into a standardized 44.1kHz stereo WAV using FFmpeg. Supports MP3, FLAC, AAC, OGG, MP4, MOV, and more.' },
-  { id: 2, label: 'PRISM',    sublabel: 'GS-PRISM Voice Isolation',     matchStr: '[2/6]',
+  { id: 2, label: 'PRISM',    sublabel: 'GS-PRISM Voice Isolation',     matchStr: '[2/7]',
     description: 'Splits the signal like light through glass — GS-PRISM isolates vocals from background music and instruments using the Glass Stone proprietary separation model.' },
-  { id: 3, label: 'SPECTRAL', sublabel: 'Spectrum + Auto-EQ Profile',    matchStr: '[3/6]',
+  { id: 3, label: 'SPECTRAL', sublabel: 'Spectrum + Auto-EQ Profile',    matchStr: '[4/7]',
     description: 'Reads the full frequency spectrum to detect noise characteristics and compute optimal EQ settings. Auto-generates high-pass, low-pass, and vocal presence adjustments.' },
-  { id: 4, label: 'PURIFY',   sublabel: 'GS-CRYSTAL Neural Restore',    matchStr: '[4/6]',
+  { id: 4, label: 'PURIFY',   sublabel: 'GS-CRYSTAL Neural Restore',    matchStr: '[5/7]',
     description: 'Glass Stone purity pass — GS-CRYSTAL removes background noise, hiss, hum, and artifacts using a 301M parameter transformer-diffusion model that reconstructs clean speech.' },
-  { id: 5, label: 'ASCEND',   sublabel: 'GS-ASCEND Diffusion → 48kHz', matchStr: '[5/6]',
+  { id: 5, label: 'ASCEND',   sublabel: 'GS-ASCEND Diffusion → 48kHz', matchStr: '[6/7]',
     description: 'GS-ASCEND elevates audio to studio-quality 48kHz using Glass Stone latent diffusion. Recovers lost high-frequency detail and restores clarity that compression destroyed.' },
-  { id: 6, label: 'TEMPER',   sublabel: 'GS-TEMPER Harman Mastering',   matchStr: '[6/6]',
+  { id: 6, label: 'TEMPER',   sublabel: 'GS-TEMPER Harman Mastering',   matchStr: '[7/7]',
     description: 'Like tempered glass — hardened and perfected. GS-TEMPER applies Harman curve EQ, adaptive HPF/LPF, multiband compression (−18 dB / 4:1), and LUFS loudness normalisation to −14 LUFS streaming standard.' },
   { id: 7, label: 'CAST',     sublabel: '24-bit Output',                 matchStr: 'Finalizing Export',
     description: 'Cast in glass — the final permanent form. Multiplexes the restored audio into WAV, FLAC, or MP3 at 24-bit depth with full metadata preservation.' },
@@ -238,6 +238,7 @@ interface BauhausPlayerProps {
   duration: number;
   volume: number;
   accentColor: string;
+  externalAudio?: boolean;
   onTogglePlay: () => void;
   onSeek: (e: React.MouseEvent<HTMLDivElement>) => void;
   onVolume: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -250,7 +251,7 @@ interface BauhausPlayerProps {
 
 const BauhausPlayer = ({
   label, src, audioRef, isPlaying, currentTime, duration,
-  volume, accentColor,
+  volume, accentColor, externalAudio,
   onTogglePlay, onSeek, onVolume,
   onTimeUpdate, onLoadedMetadata, onPlay, onPause, onEnded,
 }: BauhausPlayerProps) => {
@@ -329,16 +330,18 @@ const BauhausPlayer = ({
         </div>
       </div>
 
-      {/* Hidden audio element */}
-      <audio
-        ref={audioRef}
-        src={src || undefined}
-        onPlay={onPlay}
-        onPause={onPause}
-        onEnded={onEnded}
-        onTimeUpdate={onTimeUpdate}
-        onLoadedMetadata={onLoadedMetadata}
-      />
+      {/* Hidden audio element — skip if managed externally */}
+      {!externalAudio && (
+        <audio
+          ref={audioRef}
+          src={src || undefined}
+          onPlay={onPlay}
+          onPause={onPause}
+          onEnded={onEnded}
+          onTimeUpdate={onTimeUpdate}
+          onLoadedMetadata={onLoadedMetadata}
+        />
+      )}
     </div>
   );
 };
@@ -388,6 +391,9 @@ export default function App() {
   // Output state
   const [saveStatus,   setSaveStatus]  = useState<string | null>(null);
 
+  // Easter egg
+  const [showEasterEgg, setShowEasterEgg] = useState(false);
+
   // Refs
   const logBoxRef      = useRef<HTMLDivElement>(null);
   const inputAudioRef  = useRef<HTMLAudioElement>(null);
@@ -414,18 +420,18 @@ export default function App() {
   useEffect(() => {
     if (isRunning) return;
     if (processingMode === 'EXTREME') {
-      setDenoiseStrength(75);
-      setRestorationSteps(48);
-      setGenerationGuidance(0.70);
+      setDenoiseStrength(85);
+      setRestorationSteps(128);
+      setGenerationGuidance(0.85);
     } else if (processingMode === 'STANDARD') {
+      setDenoiseStrength(75);
+      setRestorationSteps(32);
+      setGenerationGuidance(0.65);
+    } else {
+      // QUICK
       setDenoiseStrength(55);
       setRestorationSteps(16);
       setGenerationGuidance(0.50);
-    } else {
-      // QUICK
-      setDenoiseStrength(40);
-      setRestorationSteps(8);
-      setGenerationGuidance(0.35);
     }
   }, [processingMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -681,9 +687,51 @@ export default function App() {
   return (
     <div className="app-shell">
 
+      {/* ── EASTER EGG OVERLAY ── */}
+      <AnimatePresence>
+        {showEasterEgg && (
+          <motion.div
+            className="easter-egg-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowEasterEgg(false)}
+          >
+            <motion.div
+              className="easter-egg-card"
+              initial={{ scale: 0.85, y: 30 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.85, y: 30 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="easter-egg-header">
+                <span className="easter-egg-label">GLASS STONE ARCHIVE</span>
+                <button className="easter-egg-close" onClick={() => setShowEasterEgg(false)}>✕</button>
+              </div>
+              <div className="easter-egg-title">MERCEDES-BENZ 600 GROSSER</div>
+              <div className="easter-egg-sub">W100 · 1963–1981 · THE GROSSER MERCEDES</div>
+              <div className="easter-egg-body">
+                <p>The Mercedes-Benz 600 (W100) was the pinnacle of post-war German engineering — a hand-built limousine powered by a 6.3-litre M100 V8. Its hydraulic system controlled doors, windows, sunroof, seats, and trunk from a single pump.</p>
+                <p>Produced from 1963 to 1981, it was favoured by heads of state, royalty, and luminaries including Coco Chanel, Elvis Presley, John Lennon, and Mao Zedong. Only 2,677 were ever built.</p>
+                <p>Like Voxis, it represents the belief that true quality demands no compromise — every detail engineered to the absolute limit of what was possible.</p>
+              </div>
+              <a
+                className="easter-egg-link"
+                href="https://en.wikipedia.org/wiki/Mercedes-Benz_600"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                READ ON WIKIPEDIA →
+              </a>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* ── HEADER ── */}
       <header className="app-header">
-        <div className="header-brand-group">
+        <div className="header-brand-group" style={{ cursor: 'pointer' }} onClick={() => setShowEasterEgg(true)} title="GLASS STONE ARCHIVE">
           <Logo />
           <span className="brand-voxis">VOXIS</span>
           <span className="brand-dense">DENSE</span>
@@ -963,6 +1011,18 @@ export default function App() {
 
           {/* ── Content Area ── */}
           <div className="content-area">
+            {/* Persistent input audio element — lives outside AnimatePresence
+                so inputAudioRef remains valid on the completion screen's BEFORE player */}
+            <audio
+              ref={inputAudioRef}
+              src={inputPreviewUrl || undefined}
+              onPlay={() => setInputIsPlaying(true)}
+              onPause={() => setInputIsPlaying(false)}
+              onEnded={() => { setInputIsPlaying(false); setInputAudioTime(0); }}
+              onTimeUpdate={() => setInputAudioTime(inputAudioRef.current?.currentTime ?? 0)}
+              onLoadedMetadata={() => setInputAudioDuration(inputAudioRef.current?.duration ?? 0)}
+              style={{ display: 'none' }}
+            />
             <AnimatePresence mode="wait">
               {status !== 'done' ? (
                 <motion.div
@@ -983,6 +1043,7 @@ export default function App() {
                     duration={inputAudioDuration}
                     volume={inputVolume}
                     accentColor={STAGE_COLORS[0]}
+                    externalAudio
                     onTogglePlay={toggleInputPlay}
                     onSeek={handleInputSeek}
                     onVolume={handleInputVolume}

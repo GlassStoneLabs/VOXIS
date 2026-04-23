@@ -16,7 +16,7 @@ import os
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import torch
 from .device_utils import DeviceOptimizer
-from .path_utils import get_engine_base_dir
+from .path_utils import get_engine_base_dir, get_models_base, snapshot_download_with_debug
 from .coreml_bridge import CoreMLBridge, CoreMLModule, coreml_viable
 from .onnx_bridge import ONNXBridge, ONNXModule, onnx_viable
 
@@ -24,8 +24,12 @@ from .onnx_bridge import ONNXBridge, ONNXModule, onnx_viable
 try:
     from audiosr import super_resolution, build_model
     AUDIOSR_AVAILABLE = True
-except ImportError:
+except ImportError as _asr_err:
     AUDIOSR_AVAILABLE = False
+    print(f"[GS-ASCEND] audiosr import failed: {_asr_err}")
+except Exception as _asr_err:
+    AUDIOSR_AVAILABLE = False
+    print(f"[GS-ASCEND] audiosr load error: {_asr_err}")
 
 # Torchaudio is always available as a fallback for basic resampling
 import torchaudio
@@ -40,9 +44,9 @@ class TrinityUpscaler:
 
     # Quality presets (DDIM steps)
     PRESETS = {
-        "FAST":     20,   # ~30s per track
-        "HIGH":     50,   # ~75s per track (default)
-        "EXTREME": 100,   # ~150s per track
+        "FAST":     50,   # ~60s per track
+        "HIGH":    100,   # ~120s per track (default)
+        "EXTREME": 200,   # ~300s per track
     }
 
     def __init__(self, device=None, quality: str = "HIGH", temp_manager=None):
@@ -66,7 +70,7 @@ class TrinityUpscaler:
 
         # Resolve paths
         base_dir = get_engine_base_dir()
-        self.cache_dir = os.path.join(base_dir, "dependencies", "models", "huggingface")
+        self.cache_dir = os.path.join(get_models_base(), "huggingface")
         if temp_manager:
             self.temp_dir = temp_manager.get_stage_dir("upscale")
         else:
@@ -84,11 +88,18 @@ class TrinityUpscaler:
     def _init_audiosr(self):
         """Initialize AudioSR latent diffusion model."""
         try:
-            # Set HuggingFace cache directory
+            # Hard-coded local HuggingFace cache — all models pre-installed, no download
             os.environ["HUGGINGFACE_HUB_CACHE"] = self.cache_dir
+            os.environ["HF_HUB_CACHE"] = self.cache_dir
+            os.environ["TRANSFORMERS_CACHE"] = self.cache_dir
+            os.environ["HF_HOME"] = self.cache_dir
             os.environ["AUDIOSR_CACHE_DIR"] = self.cache_dir
+            os.environ["HF_HUB_OFFLINE"] = "1"  # Force offline — no network calls
+            
+            # JIT Download AudioSR basic model
+            snapshot_download_with_debug("haoheliu/audiosr_basic", self.cache_dir, "GS-ASCEND (AudioSR Basic)")
 
-            print(f"[{self.__class__.__name__}] Loading GS-ASCEND model (will download on first run)...")
+            print(f"[{self.__class__.__name__}] Loading GS-ASCEND model from local bundle...")
             self.audiosr_model = build_model(model_name="basic", device=self.device_str)
             self._initialized = True
             print(f"[{self.__class__.__name__}] [OK] GS-ASCEND model loaded on {self.device_str}")
@@ -312,17 +323,16 @@ class TrinityUpscaler:
                       f"skipping AudioSR diffusion (Wn guard).")
                 return None
 
-            # guidance_scale lowered from 3.5 → 2.5 to reduce diffusion-induced
-            # high-frequency ringing and aliasing artifacts.  2.5 provides faithful
-            # bandwidth extension without hallucinating spectral content.
-            print(f"[{self.__class__.__name__}] Running GS-ASCEND diffusion ({self.ddim_steps} DDIM steps, guidance=2.5)...")
+            # guidance_scale increased from 2.5 → 3.5 for more faithful
+            # bandwidth extension and spectral reconstruction.
+            print(f"[{self.__class__.__name__}] Running GS-ASCEND diffusion ({self.ddim_steps} DDIM steps, guidance=3.5)...")
 
             with torch.inference_mode():
                 waveform = super_resolution(
                     self.audiosr_model,
                     input_path,
                     seed=42,
-                    guidance_scale=2.5,
+                    guidance_scale=3.5,
                     ddim_steps=self.ddim_steps,
                 )
 

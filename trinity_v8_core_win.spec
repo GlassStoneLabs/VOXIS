@@ -27,8 +27,6 @@ hiddenimports = [
     'soundfile',
     'numpy', 'numpy.core', 'numpy.random',
     'scipy', 'scipy.signal', 'scipy.fftpack', 'scipy.io', 'scipy.io.wavfile',
-    # DeepFilterNet
-    'df', 'df.enhance', 'df.io', 'df.model', 'df.config', 'df.logger',
     # audio-separator (all architecture backends required at runtime)
     'audio_separator', 'audio_separator.separator',
     'audio_separator.separator.architectures',
@@ -74,6 +72,9 @@ hiddenimports = [
     'modules.retry_engine',
     'modules.diffhiervc_wrapper',
     'modules.temp_manager',
+    # Diff-HierVC (vocal refinement)
+    'amfm_decompy', 'amfm_decompy.pYAAPT', 'amfm_decompy.basic_tools',
+    'alias_free_torch',
     # VoiceRestore
     'model', 'BigVGAN', 'bigvgan', 'voice_restore',
     'pkg_resources',
@@ -100,10 +101,6 @@ else:
         print(f"[SPEC] WARNING: PhaseLimiter binary not found at {_phaselimiter_bin}")
         print(f"[SPEC] Run: .\\build_windows.ps1 in trinity_engine\\modules\\external\\phase\\")
 try:
-    datas += collect_data_files('df', includes=['**/*.onnx', '**/*.pt', '**/*.yaml'])
-except Exception:
-    pass
-try:
     datas += collect_data_files('x_transformers', includes=['**/*.py'])
     datas += collect_data_files('gateloop_transformer', includes=['**/*.py'])
 except Exception:
@@ -122,6 +119,14 @@ except Exception:
     pass
 try:
     datas += collect_data_files('language_tags', includes=['**/*'])
+except Exception:
+    pass
+try:
+    datas += collect_data_files('alias_free_torch', includes=['**/*'])
+except Exception:
+    pass
+try:
+    datas += collect_data_files('amfm_decompy', includes=['**/*'])
 except Exception:
     pass
 
@@ -144,6 +149,7 @@ a = Analysis(
         os.path.abspath('trinity_engine/modules'),
         os.path.abspath('trinity_engine/modules/external/voicerestore'),
         os.path.abspath('trinity_engine/modules/external/voicerestore/BigVGAN'),
+        os.path.abspath('trinity_engine/modules/external/diff_hiervc'),
     ],
     binaries=binaries,
     datas=datas,

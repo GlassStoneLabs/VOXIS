@@ -139,8 +139,8 @@ class TempFileManager:
                 job_path = os.path.join(self.temp_root, entry)
                 if not os.path.isdir(job_path):
                     continue
-                # Skip the current job
-                if entry == self.job_id:
+                # Skip the current job and the pipeline cache
+                if entry == self.job_id or entry == "cache":
                     continue
                 try:
                     age = now - os.path.getmtime(job_path)
