@@ -23,6 +23,17 @@ import torchaudio
 _original_pad = torch.nn.functional.pad
 
 def safe_pad(x, pad, mode="constant", value=None):
+    import platform
+    import os
+    
+    # CoreML / Apple Neural Engine hardware fault prevention:
+    # ANE crashes on 1D reflect/replicate padding ops. Force constant padding.
+    if platform.system() == "Darwin" and os.environ.get("VOXIS_EXTREME_ACCEL") == "1":
+        if mode in ("reflect", "replicate", "circular"):
+            mode = "constant"
+            if value is None:
+                value = 0.0
+
     if mode in ("reflect", "replicate", "circular"):
         original_ndim = x.ndim
         while x.ndim < 3:
