@@ -1,0 +1,1540 @@
+/* =========================================================
+   VOXIS V4.0.0 DENSE — Hudson Design Language v3
+   The Acadia · Three Materials: Glassy · Liquid Glass · E‑Ink
+   ========================================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Crimson+Pro:ital,wght@0,300;0,400;0,500;1,400&family=Manrope:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+/* ── HUDSON TOKENS ── */
+:root {
+  /* Studio palette — Hudson Design Language v3 · The Nine */
+  /* Earth triad — HDL EARTH 01–03 */
+  --paper:          #f4efe6;
+  --paper-deep:     #ecdfca;
+  --limestone:      #e6dcc8;
+  /* Water triad — HDL WATER 01–03 */
+  --aqua-haze:      #c9d6db;
+  --atlantic:       #1a3a5c;
+  --ink:            #1b1b1c;
+  --ink-soft:       #2b2a28;
+  /* Accent triad — HDL ACCENT 01–03 */
+  --carmine:        #6b1721;
+  --carmine-2:      #8a1e2a;
+  --carmine-bright: #c05070;   /* lightened for dark bg legibility */
+  --signal:         #d8a72a;
+  --ink-blue:       #1f2e6b;   /* HDL ACCENT 03 — Ink Blue */
+  /* Brightened variants for dark surfaces */
+  --atlantic-bright:#5a9fd4;
+  --muted:          #7a7770;
+
+  /* Dark mode semantic tokens — Section 10 Light & Dark */
+  --anthracite:     #131316;   /* Surface · ground dark */
+  --slate:          #1c1c1f;   /* Surface · raised dark */
+  --warm-white:     #f0e8d8;   /* Body type dark */
+  --driftwood:      #8b857a;   /* Caption / muted dark */
+  --atlantic-deep:  #274b72;   /* Rule · structural dark */
+  --embered:        #9a2531;   /* Accent · primary dark (Embered Carmine) */
+  --lantern:        #e29b32;   /* Accent · attention dark (Lantern) */
+
+  /* Dark mode ground — warm dark ink */
+  --bg-main:        #13110e;
+  --bg-deep:        #0e0c09;
+  --bg-panel:       rgba(26, 22, 17, 0.72);
+  --bg-panel-hover: rgba(36, 31, 25, 0.80);
+
+  /* Text on dark — resolved from Section 10 dark semantic tokens */
+  --text-main:      var(--warm-white);     /* #f0e8d8 — Warm White */
+  --text-muted:     var(--driftwood);      /* #8b857a — Driftwood */
+  --text-dark:      #a09070;
+  --text-carmine:   var(--carmine-bright);
+  --text-signal:    var(--lantern);        /* #e29b32 — Lantern (dark-mode Signal) */
+  --text-atlantic:  var(--atlantic-bright);
+
+  /* Typography — Hudson voices */
+  --serif:    "Cormorant Garamond", "Times New Roman", Times, serif;
+  --editorial:"Crimson Pro", "Times New Roman", Times, serif;
+  --sans:     "Manrope", "Helvetica Neue", Arial, sans-serif;
+  --mono:     "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --font:     var(--sans);
+
+  /* Borders */
+  --border-subtle: 1px solid rgba(240, 235, 226, 0.08);
+  --border-glass:  .5pt solid rgba(255, 255, 255, 0.14);
+  --border-active: 1px solid rgba(240, 235, 226, 0.24);
+
+  /* Glass recipe — Hudson Glassy material · three diffusion states (Section 02.1) */
+  /* State 01 · Carmine Diffusion: lacquered halo, blur 22, warm tint */
+  --glass-blur-carmine:   blur(22px) saturate(1.5);
+  /* State 02 · Atlantic Diffusion: coastal silver, blur 18, cool tint — default */
+  --glass-blur-atlantic:  blur(18px) saturate(1.4);
+  /* State 03 · Limestone Diffusion: quarry warm, blur 14, warm tint */
+  --glass-blur-limestone: blur(14px) saturate(1.3);
+  /* State 04 · Working surface (§12): "the glass thins" for UI density */
+  --glass-blur-thin:      blur(6px)  saturate(1.2);
+
+  --glass-blur:      var(--glass-blur-atlantic);
+  --glass-gradient:  linear-gradient(140deg, rgba(255,255,255,.065), rgba(255,255,255,.018) 50%, rgba(255,255,255,.042));
+  --glass-rim:
+    inset 0  1.4px 0   rgba(255,255,255,.10),
+    inset 0 -1px   0   rgba(0,0,0,.12),
+    inset 0  0     0   .5pt rgba(255,255,255,.12);
+
+  /* Shadows — using dark-mode accent values (Embered + Lantern) */
+  --shadow-panel:    0 8px 32px rgba(0,0,0,.5);
+  --shadow-glass:    0 6px 20px rgba(0,0,0,.22);
+  --shadow-carmine:  0 0 18px rgba(154,37,49,.40);   /* Embered #9a2531 */
+  --shadow-signal:   0 0 18px rgba(226,155,50,.30);   /* Lantern #e29b32 */
+  --shadow-atlantic: 0 0 18px rgba(39,75,114,.30);    /* Atlantic Deep #274b72 */
+
+  /* Transitions — Section 06 Motion spec: cubic-bezier(.22,.61,.36,1) */
+  --trans: all 0.24s cubic-bezier(.22,.61,.36,1);
+
+  /* Duration steps — 120 · 240 · 360 · 600ms (Section 06) */
+  --dur-hover:     120ms;
+  --dur-pane:      240ms;
+  --dur-section:   360ms;
+  --dur-cinematic: 600ms;
+
+  /* Radius */
+  --radius-sm:   6px;
+  --radius-md:   10px;
+  --radius-lg:   16px;
+  --radius-full: 9999px;
+
+  /* Accent defaults (overridden per context) — dark-mode resolved */
+  --accent-cyan:    var(--atlantic-bright);
+  --accent-violet:  var(--embered);          /* Embered Carmine — dark-mode ACCENT 01 */
+  --accent-formal:  var(--ink-blue);         /* Ink Blue — HDL ACCENT 03, formal/secondary */
+  --accent-magenta: var(--carmine-bright);
+  --accent-green:   var(--lantern);          /* Lantern — dark-mode ACCENT 02 */
+  --accent-orange:  #c07030;
+  --accent-yellow:  var(--lantern);          /* Lantern — dark-mode Signal */
+  --accent-red:     var(--carmine-bright);
+
+  /* Gray scale for Bauhaus compat */
+  --gray-1: rgba(255,255,255,.12);
+  --gray-2: var(--text-muted);
+}
+
+/* ── RESET ── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  width: 100%;
+}
+
+body {
+  background: var(--bg-main);
+  background-image:
+    radial-gradient(ellipse 80% 60% at 18% 55%, rgba(154,37,49,.07), transparent 55%),  /* Embered */
+    radial-gradient(ellipse 60% 50% at 82% 28%, rgba(39,75,114,.07), transparent 50%),   /* Atlantic Deep */
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(226,155,50,.04), transparent 55%); /* Lantern */
+  color: var(--text-main);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-size: clamp(13px, 0.9vw + 7.5px, 16px);
+  line-height: 1.5;
+  overflow: hidden;
+  height: 100dvh;
+  width: 100dvw;
+  display: flex;
+}
+
+/* ── APP SHELL ── */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  width: 100dvw;
+  overflow: hidden;
+}
+
+/* ── HEADER — Hudson Glassy panel ── */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--glass-gradient), var(--bg-panel);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: var(--border-glass);
+  box-shadow: var(--glass-rim), 0 4px 12px rgba(0,0,0,.28);
+  flex-shrink: 0;
+  min-height: clamp(3.5rem, 5vh, 4rem);
+  padding: 0 clamp(1rem, 2vw, 2rem);
+  z-index: 10;
+  position: relative;
+}
+
+.header-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-right: 1.5rem;
+  border-right: var(--border-subtle);
+}
+
+.logo-svg {
+  width: clamp(1.8rem, 2.5vw, 2.5rem);
+  height: clamp(1.8rem, 2.5vw, 2.5rem);
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px rgba(154,37,49,.55));  /* Embered */
+}
+
+/* Brand typography — Cormorant Garamond display */
+.brand-voxis {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: var(--text-main);
+  line-height: 1;
+  font-style: italic;
+}
+
+.brand-dense {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: var(--carmine-bright);
+  line-height: 1;
+  align-self: flex-end;
+  margin-bottom: 0.1rem;
+}
+
+.header-subtitle {
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.header-version {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  background: rgba(255,255,255,.04);
+  border: var(--border-subtle);
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-full);
+}
+
+/* ── APP BODY ── */
+.app-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── SIDEBAR — Hudson Glassy panel ── */
+.sidebar {
+  width: clamp(240px, 20vw, 340px);
+  min-width: 240px;
+  max-width: 340px;
+  border-right: var(--border-glass);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--glass-gradient), var(--bg-panel);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), inset -1px 0 0 rgba(255,255,255,.04);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 1rem 0;
+}
+
+.sidebar::-webkit-scrollbar { width: 3px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb {
+  background: rgba(240,235,226,.08);
+  border-radius: 3px;
+}
+
+/* ── SIDEBAR SECTIONS ── */
+.sb-section {
+  padding: 1rem 1.25rem;
+  border-bottom: var(--border-subtle);
+}
+.sb-section:last-child { border-bottom: none; }
+
+.sb-label {
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 0.75rem;
+  display: block;
+}
+.sb-label.no-mb { margin-bottom: 0; }
+.sb-label.lbl-red, .lbl-red { color: var(--carmine-bright); }
+
+.sb-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.sb-value {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+  background: rgba(255,255,255,.04);
+  border: var(--border-subtle);
+  padding: 0.18rem 0.45rem;
+  border-radius: 4px;
+}
+.sb-value.val-red, .val-red { color: var(--carmine-bright); }
+
+/* ── MODE BUTTONS — Hudson glass buttons ── */
+.mode-btn {
+  display: block;
+  width: 100%;
+  padding: 0.72rem 1rem;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  text-align: center;
+  /* Hudson glassy base */
+  background: linear-gradient(140deg, rgba(255,255,255,.035), rgba(255,255,255,.010));
+  border: var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: var(--trans);
+  margin-bottom: 0.5rem;
+  position: relative;
+  overflow: hidden;
+}
+.mode-btn:last-child { margin-bottom: 0; }
+
+/* Rim highlight */
+.mode-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0  1px 0 rgba(255,255,255,.08),
+    inset 0 -1px 0 rgba(0,0,0,.10);
+  pointer-events: none;
+}
+
+/* Carmine active — standard/quick — Embered glow */
+.mode-btn.active {
+  background: linear-gradient(140deg, rgba(154,37,49,.22), rgba(154,37,49,.10));
+  border-color: rgba(192,80,112,.3);
+  color: var(--carmine-bright);
+  box-shadow: var(--shadow-carmine), inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+/* Extreme — atlantic tint + Atlantic Deep border */
+.mode-btn.active.extreme {
+  background: linear-gradient(140deg, rgba(39,75,114,.22), rgba(39,75,114,.10));
+  border-color: rgba(90,159,212,.3);
+  color: var(--atlantic-bright);
+  box-shadow: var(--shadow-atlantic), inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+.mode-btn:hover:not(:disabled):not(.active) {
+  background: linear-gradient(140deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+  color: var(--text-main);
+}
+.mode-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+/* ── FACTOR / FORMAT BUTTONS ── */
+.btn-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.factor-btn,
+.format-btn {
+  flex: 1 1 auto;
+  min-width: 40px;
+  padding: 0.55rem 0.5rem;
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-transform: uppercase;
+  background: linear-gradient(140deg, rgba(255,255,255,.03), rgba(255,255,255,.008));
+  border: var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: var(--trans);
+  position: relative;
+  overflow: hidden;
+}
+.factor-btn::before,
+.format-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.08);
+  pointer-events: none;
+}
+
+/* Factor → atlantic accent — Atlantic Deep glow */
+.factor-btn.active {
+  background: linear-gradient(140deg, rgba(39,75,114,.22), rgba(39,75,114,.10));
+  color: var(--atlantic-bright);
+  border-color: rgba(90,159,212,.3);
+  box-shadow: var(--shadow-atlantic);
+}
+
+/* Format → Lantern/gold accent */
+.format-btn.active {
+  background: linear-gradient(140deg, rgba(226,155,50,.18), rgba(226,155,50,.08));
+  color: var(--lantern);
+  border-color: rgba(226,155,50,.35);
+  box-shadow: var(--shadow-signal);
+}
+
+.factor-btn:hover:not(:disabled):not(.active),
+.format-btn:hover:not(:disabled):not(.active) {
+  background: linear-gradient(140deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+  color: var(--text-main);
+}
+.factor-btn:disabled,
+.format-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+/* ── RANGE SLIDERS — Hudson carmine thumb ── */
+.bauhaus-range {
+  width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  background: rgba(240,235,226,.1);
+  border-radius: var(--radius-full);
+  outline: none;
+  cursor: pointer;
+  border: none;
+  margin-top: 0.5rem;
+}
+.bauhaus-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--embered);            /* Embered Carmine — dark-mode thumb */
+  border: 2px solid var(--bg-main);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: var(--shadow-carmine);
+  transition: transform var(--dur-hover) cubic-bezier(.22,.61,.36,1);
+}
+.bauhaus-range::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+.bauhaus-range.range-red::-webkit-slider-thumb {
+  background: var(--embered);
+  box-shadow: var(--shadow-carmine);
+}
+.bauhaus-range:disabled { opacity: 0.38; cursor: not-allowed; }
+
+/* ── SELECT DROPDOWN ── */
+.bauhaus-select {
+  width: 100%;
+  padding: 0.72rem 1rem;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background:
+    url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%237a7770' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 1rem center,
+    linear-gradient(140deg, rgba(255,255,255,.03), rgba(255,255,255,.008));
+  border: var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+  cursor: pointer;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: var(--trans);
+}
+.bauhaus-select:hover {
+  background-color: rgba(255,255,255,.05);
+}
+.bauhaus-select:focus {
+  border-color: rgba(154,37,49,.45);     /* Embered */
+  box-shadow: 0 0 0 2px rgba(154,37,49,.18);
+}
+.bauhaus-select:disabled { opacity: 0.38; cursor: not-allowed; }
+
+/* ── TOGGLE SWITCHES — carmine/atlantic ── */
+.toggle-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.22rem 0;
+}
+
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  background: rgba(240,235,226,.08);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: var(--trans);
+  border: 1px solid rgba(240,235,226,.06);
+}
+.toggle-track::before {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  bottom: 3px;
+  left: 4px;
+  transition: var(--trans);
+}
+
+input:checked + .toggle-track.green {
+  background: rgba(226,155,50,.18);    /* Lantern */
+  border-color: rgba(226,155,50,.38);
+}
+input:checked + .toggle-track.green::before {
+  background: var(--lantern);
+  box-shadow: var(--shadow-signal);
+}
+input:checked + .toggle-track.blue {
+  background: rgba(26,58,92,.22);
+  border-color: rgba(90,159,212,.38);
+}
+input:checked + .toggle-track.blue::before {
+  background: var(--atlantic-bright);
+  box-shadow: 0 0 8px rgba(90,159,212,.45);
+}
+
+input:checked + .toggle-track::before { transform: translateX(18px); }
+input:disabled + .toggle-track { opacity: 0.38; cursor: not-allowed; }
+
+/* ── MAIN PANEL ── */
+.main-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: transparent;
+  min-width: 0;
+}
+
+/* ── FILE STRIP — Hudson Glassy ── */
+.file-strip {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem 1.5rem;
+  border-bottom: var(--border-glass);
+  background: var(--glass-gradient), rgba(20,17,13,.55);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), 0 2px 8px rgba(0,0,0,.22);
+  flex-shrink: 0;
+  min-height: 4.5rem;
+}
+.file-strip-empty { justify-content: center; }
+
+/* Play button — Hudson liquid glass circle */
+.file-play-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 120% at 50% 35%, rgba(255,255,255,.28) 0%, rgba(255,255,255,.06) 45%, rgba(0,0,0,.04) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.15), rgba(255,255,255,.04));
+  backdrop-filter: var(--glass-blur-limestone);
+  -webkit-backdrop-filter: var(--glass-blur-limestone);
+  border: none;
+  box-shadow:
+    inset 0 0 0 .6pt rgba(255,255,255,.70),
+    inset 0 1.2px 1.4px rgba(255,255,255,.38),
+    inset 0 -.6px 1.4px rgba(0,0,0,.14),
+    0 4px 12px rgba(0,0,0,.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  color: var(--text-main);
+  font-size: 1.1rem;
+  transition: var(--trans);
+  filter: drop-shadow(0 2px 6px rgba(154,37,49,.25));  /* Embered */
+}
+.file-play-btn:hover {
+  filter: drop-shadow(0 3px 10px rgba(154,37,49,.42));
+  transform: scale(1.05);
+}
+
+.file-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.file-name {
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-meta {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.waveform-bar {
+  flex: 1;
+  height: 32px;
+  background: rgba(255,255,255,.025);
+  border: var(--border-subtle);
+  border-radius: var(--radius-sm);
+  position: relative;
+  overflow: hidden;
+  min-width: 120px;
+}
+.waveform-inner {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(240,235,226,.08) 0px,
+    rgba(240,235,226,.08) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+  opacity: 0.8;
+}
+
+.file-duration {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+  flex-shrink: 0;
+}
+
+/* ── SELECT FILE BUTTON — Hudson Liquid Glass CTA ── */
+.btn-select-file {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 120% at 50% 35%, rgba(255,255,255,.28) 0%, rgba(255,255,255,.06) 45%, rgba(0,0,0,.05) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04));
+  backdrop-filter: var(--glass-blur-limestone);
+  -webkit-backdrop-filter: var(--glass-blur-limestone);
+  color: var(--text-main);
+  border: none;
+  border-radius: var(--radius-full);
+  padding: 0.85rem 2.5rem;
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 .6pt rgba(255,255,255,.75),
+    inset 0 1.4px 1.6px rgba(255,255,255,.40),
+    inset 0 -.8px 1.6px rgba(0,0,0,.14),
+    0 6px 18px rgba(0,0,0,.24);
+  filter: drop-shadow(0 2px 8px rgba(154,37,49,.22));  /* Embered */
+  transition: var(--trans);
+}
+/* Specular sweep */
+.btn-select-file::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg,
+    transparent 0%, rgba(255,255,255,0) 18%,
+    rgba(255,255,255,.45) 35%, rgba(255,255,255,.70) 40%,
+    rgba(255,255,255,.40) 46%, rgba(255,255,255,0) 60%);
+  mix-blend-mode: screen;
+  opacity: .7;
+  pointer-events: none;
+}
+/* Chromatic fringe */
+.btn-select-file::after {
+  content: "";
+  position: absolute;
+  left: 8%; right: 8%; bottom: .4px; height: 1px;
+  background: linear-gradient(90deg,
+    rgba(226,155,50,.40) 0%, rgba(154,37,49,.40) 35%,    /* Lantern → Embered */
+    rgba(39,75,114,.40) 65%, rgba(226,155,50,.40) 100%); /* Atlantic Deep → Lantern */
+  filter: blur(.4px);
+  border-radius: 999px;
+  mix-blend-mode: screen;
+  opacity: .55;
+  pointer-events: none;
+}
+.btn-select-file:hover {
+  filter: drop-shadow(0 4px 14px rgba(154,37,49,.36));  /* Embered */
+  transform: translateY(-1px);
+}
+.btn-select-file:active { transform: translateY(1px); }
+
+/* ── CONTENT AREA ── */
+.content-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.pipeline-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── PROGRESS STRIP ── */
+.progress-strip {
+  height: 2px;
+  background: rgba(240,235,226,.04);
+  flex-shrink: 0;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--embered), var(--lantern));
+  box-shadow: var(--shadow-carmine);
+}
+
+/* ── STATUS LINE ── */
+.status-line {
+  padding: 0.65rem 1.5rem;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  border-bottom: var(--border-subtle);
+  background: rgba(20,17,13,.42);
+  flex-shrink: 0;
+}
+.status-running {
+  color: var(--carmine-bright);
+  text-shadow: 0 0 8px rgba(154,37,49,.55);   /* Embered glow */
+  animation: pulse-glow 2.4s infinite ease-in-out;
+}
+@keyframes pulse-glow {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.55; }
+}
+.status-error { color: var(--carmine-bright); }
+.status-idle  { color: var(--text-muted); }
+
+/* ── EQ READOUTS ── */
+.eq-readouts {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.65rem 1.5rem;
+  border-bottom: var(--border-subtle);
+  background: rgba(255,255,255,.015);
+  flex-shrink: 0;
+}
+.eq-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.7rem;
+  background: rgba(255,255,255,.025);
+  border: var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.eq-chip-label {
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.eq-chip-val {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--lantern);              /* Lantern — dark-mode Signal */
+}
+
+/* ── PIPELINE STEPS COMPACT ── */
+.pipeline-steps-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.65rem 1.5rem;
+  border-bottom: var(--border-subtle);
+  background: rgba(0,0,0,.15);
+  flex-shrink: 0;
+}
+.ps-step {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: rgba(255,255,255,.025);
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  transition: var(--trans);
+}
+.ps-step.ps-active {
+  color: var(--carmine-bright);
+  background: rgba(154,37,49,.14);        /* Embered */
+  border-color: rgba(192,80,112,.28);
+  box-shadow: 0 0 8px rgba(154,37,49,.14);
+}
+.ps-step.ps-done {
+  color: var(--text-main);
+  background: rgba(255,255,255,.06);
+}
+
+/* ── LOG VIEWER — E-Ink aesthetic ── */
+.log-viewer {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.5rem;
+  font-family: var(--mono);
+  font-size: 0.80rem;
+  line-height: 1.65;
+  color: var(--text-muted);
+  background: var(--bg-deep);
+}
+.log-viewer::-webkit-scrollbar { width: 3px; }
+.log-viewer::-webkit-scrollbar-track { background: transparent; }
+.log-viewer::-webkit-scrollbar-thumb {
+  background: rgba(240,235,226,.07);
+  border-radius: 3px;
+}
+
+.log-line { white-space: pre-wrap; word-break: break-all; }
+.log-line.log-step {
+  color: var(--carmine-bright);
+  font-weight: 500;
+}
+.log-line.log-error { color: var(--carmine-bright); }
+
+/* ── ACTION BAR — Hudson Glassy ── */
+.action-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-top: var(--border-glass);
+  background: var(--glass-gradient), rgba(20,17,13,.75);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim);
+  flex-shrink: 0;
+}
+
+/* ── PRIMARY BUTTON — Hudson Liquid Glass (carmine tint) ── */
+.btn-initiate {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 120% at 50% 35%, rgba(255,200,200,.38), rgba(150,20,30,.12) 55%, rgba(60,10,15,.18) 100%),
+    linear-gradient(180deg, rgba(255,200,200,.18), rgba(120,15,25,.06));
+  backdrop-filter: var(--glass-blur-limestone);
+  -webkit-backdrop-filter: var(--glass-blur-limestone);
+  color: rgba(255,255,255,.96);
+  border: none;
+  border-radius: var(--radius-full);
+  padding: 0.85rem 2.5rem;
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-shadow: 0 .25pt 0 rgba(0,0,0,.28);
+  box-shadow:
+    inset 0 0 0 .6pt rgba(255,255,255,.80),
+    inset 0 1.4px 1.6px rgba(255,255,255,.42),
+    inset 0 -.8px 1.6px rgba(0,0,0,.18),
+    0 6px 18px rgba(154,37,49,.32);    /* Embered */
+  filter: drop-shadow(0 3px 10px rgba(154,37,49,.30));
+  transition: var(--trans);
+}
+.btn-initiate::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(110deg,
+    transparent 0%, rgba(255,255,255,0) 20%,
+    rgba(255,255,255,.48) 36%, rgba(255,255,255,.72) 41%,
+    rgba(255,255,255,.44) 47%, rgba(255,255,255,0) 62%);
+  mix-blend-mode: screen;
+  opacity: .8;
+  pointer-events: none;
+}
+.btn-initiate::after {
+  content: "";
+  position: absolute;
+  left: 8%; right: 8%; bottom: .4px; height: 1px;
+  background: linear-gradient(90deg,
+    rgba(226,155,50,.42) 0%, rgba(192,80,112,.42) 35%,    /* Lantern → carmine-bright */
+    rgba(90,159,212,.42) 65%, rgba(226,155,50,.42) 100%); /* atlantic-bright → Lantern */
+  filter: blur(.4px);
+  border-radius: 999px;
+  mix-blend-mode: screen;
+  opacity: .58;
+  pointer-events: none;
+}
+.btn-initiate:hover:not(:disabled) {
+  filter: drop-shadow(0 5px 16px rgba(154,37,49,.45));
+  transform: translateY(-1px);
+}
+.btn-initiate:active:not(:disabled) { transform: scale(.97); }
+.btn-initiate:disabled {
+  background: rgba(255,255,255,.06);
+  color: var(--text-muted);
+  box-shadow: none;
+  filter: none;
+  cursor: not-allowed;
+}
+
+/* ── CANCEL BUTTON ── */
+.btn-cancel {
+  background: transparent;
+  color: var(--text-muted);
+  border: var(--border-subtle);
+  padding: 0.85rem 2rem;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: var(--trans);
+}
+.btn-cancel:hover {
+  background: rgba(154,37,49,.10);    /* Embered */
+  color: var(--carmine-bright);
+  border-color: rgba(154,37,49,.30);
+}
+
+/* ── COMPLETION OVERLAY ── */
+.completion-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13,11,9,.78);
+  backdrop-filter: var(--glass-blur-carmine);
+  -webkit-backdrop-filter: var(--glass-blur-carmine);
+  z-index: 20;
+}
+
+.completion-card {
+  background:
+    radial-gradient(120% 80% at 30% 20%, rgba(255,255,255,.055), transparent 55%),
+    linear-gradient(140deg, rgba(255,255,255,.06), rgba(255,255,255,.018) 50%, rgba(255,255,255,.04));
+  border: var(--border-glass);
+  border-radius: var(--radius-lg);
+  padding: 3rem;
+  text-align: center;
+  min-width: 420px;
+  max-width: 500px;
+  backdrop-filter: var(--glass-blur-carmine);
+  -webkit-backdrop-filter: var(--glass-blur-carmine);
+  box-shadow:
+    inset 0 1.4px 0 rgba(255,255,255,.12),
+    inset 0 -1px 0 rgba(0,0,0,.15),
+    0 24px 60px rgba(0,0,0,.5);
+}
+
+/* Check circle — signal gold */
+.completion-check {
+  width: 72px;
+  height: 72px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 120% at 50% 35%, rgba(255,240,200,.45), rgba(200,150,30,.12) 55%, rgba(110,80,10,.18) 100%),
+    linear-gradient(180deg, rgba(255,240,200,.22), rgba(170,130,30,.06));
+  backdrop-filter: var(--glass-blur-limestone);
+  border: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1.5rem;
+  color: rgba(255,255,255,.95);
+  font-size: 2rem;
+  box-shadow:
+    inset 0 0 0 .6pt rgba(255,255,255,.75),
+    inset 0 1.2px 1.4px rgba(255,255,255,.38),
+    inset 0 -.6px 1.4px rgba(0,0,0,.12),
+    0 6px 18px rgba(226,155,50,.24);  /* Lantern */
+}
+
+.completion-title {
+  font-family: var(--serif);
+  font-size: 2.2rem;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.5rem;
+  color: var(--text-main);
+}
+.completion-sub {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin-bottom: 2rem;
+}
+
+/* Export button — liquid glass signal/gold tint */
+.btn-export {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  padding: 1rem 2rem;
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  background:
+    radial-gradient(120% 120% at 50% 35%, rgba(255,240,200,.42), rgba(200,150,30,.14) 55%, rgba(110,80,10,.18) 100%),
+    linear-gradient(180deg, rgba(255,240,200,.22), rgba(170,130,30,.06));
+  backdrop-filter: var(--glass-blur-limestone);
+  color: rgba(255,255,255,.95);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  text-shadow: 0 .25pt 0 rgba(0,0,0,.28);
+  box-shadow:
+    inset 0 0 0 .6pt rgba(255,255,255,.75),
+    inset 0 1.4px 1.6px rgba(255,255,255,.40),
+    inset 0 -.8px 1.6px rgba(0,0,0,.16),
+    0 6px 20px rgba(226,155,50,.24);   /* Lantern */
+  filter: drop-shadow(0 3px 10px rgba(226,155,50,.24));
+  transition: var(--trans);
+  margin-bottom: 1.5rem;
+}
+.btn-export::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(110deg,
+    transparent 0%, rgba(255,255,255,0) 20%,
+    rgba(255,255,255,.46) 35%, rgba(255,255,255,.70) 41%,
+    rgba(255,255,255,.42) 47%, rgba(255,255,255,0) 62%);
+  mix-blend-mode: screen;
+  opacity: .78;
+  pointer-events: none;
+}
+.btn-export:hover {
+  transform: translateY(-2px);
+  filter: drop-shadow(0 5px 16px rgba(226,155,50,.36));  /* Lantern */
+}
+
+.btn-new-restore,
+.btn-reveal-output {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: var(--border-subtle);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  padding: 0.72rem;
+  margin-bottom: 0.65rem;
+  transition: var(--trans);
+}
+.btn-new-restore:hover,
+.btn-reveal-output:hover {
+  background: rgba(255,255,255,.04);
+  color: var(--text-main);
+}
+
+/* ── ANIMATED STAGE PROGRESS ── */
+.stage-progress-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 2rem;
+  overflow-y: auto;
+  gap: 0;
+}
+
+.stage-overall-bar {
+  height: 4px;
+  background: rgba(240,235,226,.04);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  margin-bottom: 0.72rem;
+}
+
+.stage-overall-label {
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  margin-bottom: 1.5rem;
+  color: var(--text-muted);
+}
+
+.stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+/* Stage block — Hudson Glassy card */
+.stage-block {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.82rem 1.15rem;
+  background: linear-gradient(140deg, rgba(255,255,255,.025), rgba(255,255,255,.006));
+  border: var(--border-subtle);
+  border-radius: var(--radius-md);
+  position: relative;
+  overflow: hidden;
+  transition: var(--trans);
+}
+.stage-block::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.08);
+  pointer-events: none;
+}
+
+.stage-block.active {
+  background: linear-gradient(140deg, rgba(255,255,255,.06), rgba(255,255,255,.015));
+  border-color: rgba(240,235,226,.16);
+  box-shadow: 0 6px 24px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter: var(--glass-blur-thin);
+}
+.stage-block.done { opacity: 0.55; }
+
+.stage-block-stripe {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(var(--stage-color-rgb,.18)), transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.stage-block-accent {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  z-index: 3;
+  border-radius: 4px 0 0 4px;
+}
+
+.stage-block-num {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  border-radius: 50%;
+  border: 1px solid rgba(240,235,226,.1);
+  background: rgba(0,0,0,.2);
+  z-index: 2;
+  transition: var(--trans);
+}
+
+/* Bauhaus shape variants — subtle difference in border-radius */
+.bauhaus-circle  { border-radius: 50%; }
+.bauhaus-square  { border-radius: var(--radius-sm); }
+.bauhaus-triangle{ border-radius: 4px 4px 0 0; }
+
+.stage-block.active .stage-block-num {
+  border-color: var(--stage-color);
+  color: #fff;
+  background: var(--stage-color);
+  box-shadow: 0 0 12px var(--stage-color);
+}
+
+.stage-block-content {
+  flex: 1;
+  z-index: 2;
+}
+.stage-block-title {
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-main);
+}
+.stage-block-sub {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  margin-top: 0.2rem;
+}
+
+.stage-block-pulse {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, var(--stage-color) 0%, transparent 70%);
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+.stage-block-done-flash {
+  position: absolute;
+  inset: -2px;
+  border: 1.5px solid var(--stage-color, var(--carmine-bright));
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* ── AUDIO PLAYER — Hudson Glassy ── */
+.bh-player {
+  background: linear-gradient(140deg, rgba(255,255,255,.03), rgba(255,255,255,.008));
+  border: var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.15rem;
+  margin-bottom: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  position: relative;
+  overflow: hidden;
+}
+.bh-player::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.08);
+  pointer-events: none;
+}
+
+.bh-player-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.bh-player-label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.bh-player-time {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+}
+
+.bh-player-scrubber {
+  height: 44px;
+  background: rgba(0,0,0,.2);
+  border: var(--border-subtle);
+  border-radius: var(--radius-sm);
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.bh-waveform {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+}
+.bh-waveform-bar {
+  flex: 1;
+  border-radius: 2px;
+  margin: 0 0.5px;
+  transition: background-color var(--dur-hover) cubic-bezier(.22,.61,.36,1);
+}
+
+.bh-playhead {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 1.5px;
+  background: var(--player-color, var(--carmine-bright));
+  box-shadow: 0 0 8px var(--player-color, var(--carmine-bright));
+  pointer-events: none;
+}
+
+.bh-player-controls {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+}
+
+/* Play button — liquid glass */
+.bh-play-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 120% at 50% 35%, rgba(255,255,255,.26) 0%, rgba(255,255,255,.06) 45%, rgba(0,0,0,.04) 100%),
+    var(--player-color, var(--carmine-bright));
+  color: rgba(255,255,255,.96);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.9rem;
+  box-shadow:
+    inset 0 0 0 .6pt rgba(255,255,255,.65),
+    inset 0 1.2px 1.4px rgba(255,255,255,.36),
+    inset 0 -.5px 1.2px rgba(0,0,0,.14),
+    0 4px 12px rgba(0,0,0,.3);
+  transition: transform var(--dur-pane) cubic-bezier(.22,.61,.36,1);
+}
+.bh-play-btn:hover { transform: scale(1.1); }
+.bh-play-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+.bh-volume-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1;
+}
+.bh-vol-label {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--text-muted);
+}
+.bh-vol-value {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  min-width: 2rem;
+  text-align: right;
+}
+.bh-vol-slider {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 3px;
+  background: rgba(240,235,226,.1);
+  border-radius: var(--radius-full);
+}
+.bh-vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--player-color, var(--carmine-bright));
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 6px var(--player-color, var(--carmine-bright));
+}
+
+/* ── EASTER EGG — Hudson dark glass card ── */
+.easter-egg-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.72);
+  backdrop-filter: var(--glass-blur-limestone);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.easter-egg-card {
+  background:
+    radial-gradient(110% 70% at 30% 20%, rgba(255,255,255,.055), transparent 55%),
+    linear-gradient(140deg, rgba(255,255,255,.06), rgba(255,255,255,.018) 50%, rgba(255,255,255,.04));
+  border: var(--border-glass);
+  padding: 3rem;
+  border-radius: var(--radius-lg);
+  max-width: 600px;
+  backdrop-filter: var(--glass-blur-carmine);
+  box-shadow:
+    inset 0 1.4px 0 rgba(255,255,255,.12),
+    inset 0 -1px 0 rgba(0,0,0,.15),
+    0 24px 60px rgba(0,0,0,.7);
+}
+.easter-egg-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+  border-bottom: var(--border-subtle);
+  padding-bottom: 1rem;
+}
+.easter-egg-label {
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.easter-egg-close {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 1rem;
+  opacity: 0.55;
+  transition: opacity var(--dur-pane) cubic-bezier(.22,.61,.36,1);
+}
+.easter-egg-close:hover { opacity: 1; }
+
+.easter-egg-title {
+  font-family: var(--serif);
+  font-size: 2rem;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.4rem;
+  color: var(--text-main);
+}
+.easter-egg-sub {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--carmine-bright);
+  margin-bottom: 2rem;
+}
+.easter-egg-body {
+  font-family: var(--editorial);
+  font-size: 0.95rem;
+  line-height: 1.75;
+  color: var(--text-muted);
+  margin-bottom: 2rem;
+}
+.easter-egg-body p { margin-bottom: 1rem; }
+.easter-egg-link {
+  display: inline-block;
+  padding: 0.65rem 1.5rem;
+  border: 1px solid rgba(154,37,49,.32);  /* Embered border */
+  border-radius: var(--radius-full);
+  color: var(--carmine-bright);
+  text-decoration: none;
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: var(--trans);
+}
+.easter-egg-link:hover {
+  background: rgba(154,37,49,.12);        /* Embered */
+}
+
+/* ── SIDEBAR CONTROLS WRAPPER ── */
+.sidebar-controls {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+/* ── ICON HELPERS ── */
+.bh-icon-pause { letter-spacing: 2px; font-size: 0.75em; }
+.bh-icon-play  { margin-left: 2px; }
+
+/* ── REDUCED MOTION — Section 06: honored without exception ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* Panes fade rather than slide — translation set to zero */
+  .app-header,
+  .sidebar,
+  .file-strip,
+  .action-bar,
+  .completion-overlay,
+  .easter-egg-overlay {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

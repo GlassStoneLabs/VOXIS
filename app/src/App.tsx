@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import './Bauhaus.css';
+import './App.css';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type ProcessingMode = 'QUICK' | 'STANDARD' | 'EXTREME';
@@ -62,37 +62,52 @@ function fmtTime(s: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
-// ── Logo (matches official VOXIS DENSE Bauhaus mark) ────────────────────────
+// ── Logo (Hudson Glass Mark) ─────────────────────────────────────────────────
 const Logo = () => (
   <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" className="logo-svg">
-    {/* Black cross structure */}
-    <line x1="30" y1="0" x2="30" y2="120" stroke="#1A1A1A" strokeWidth="5" />
-    <line x1="0" y1="48" x2="120" y2="48" stroke="#1A1A1A" strokeWidth="5" />
-    <line x1="0" y1="78" x2="120" y2="78" stroke="#1A1A1A" strokeWidth="5" />
-    {/* Red rectangle (upper-left) */}
-    <rect x="8" y="10" width="52" height="50" fill="#C9382D" stroke="#1A1A1A" strokeWidth="2" />
-    {/* Small blue circle (upper-right) */}
-    <circle cx="68" cy="38" r="10" fill="#2B5EA0" stroke="#1A1A1A" strokeWidth="2" />
-    {/* Small yellow triangle (upper-right) */}
-    <polygon points="85,28 98,48 72,48" fill="#F5B731" stroke="#1A1A1A" strokeWidth="2" />
-    {/* Large blue circle (lower-left) */}
-    <circle cx="28" cy="82" r="20" fill="#2B5EA0" stroke="#1A1A1A" strokeWidth="2" />
-    {/* Large yellow triangle (lower-center) */}
-    <polygon points="60,52 90,110 30,110" fill="#F5B731" stroke="#1A1A1A" strokeWidth="2" />
+    <defs>
+      <linearGradient id="hudsonGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#c05070" />   {/* carmine-bright */}
+        <stop offset="100%" stopColor="#6b1721" />  {/* carmine */}
+      </linearGradient>
+      <linearGradient id="hudsonGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#d8a72a" />    {/* signal */}
+        <stop offset="100%" stopColor="#1a3a5c" />  {/* atlantic */}
+      </linearGradient>
+      <radialGradient id="hudsonGlow" cx="50%" cy="40%" r="60%">
+        <stop offset="0%" stopColor="rgba(255,255,255,0.55)" />
+        <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+      </radialGradient>
+    </defs>
+    {/* Outer rim — carmine */}
+    <circle cx="60" cy="60" r="54" stroke="url(#hudsonGrad1)" strokeWidth="1.5" opacity="0.7" />
+    {/* Atlantic fill triangle (upward) */}
+    <polygon points="60,22 94,78 26,78" fill="url(#hudsonGrad2)" opacity="0.65" />
+    {/* Carmine fill triangle (downward) */}
+    <polygon points="60,98 26,42 94,42" fill="url(#hudsonGrad1)" opacity="0.35" />
+    {/* Liquid glass centre disc */}
+    <circle cx="60" cy="60" r="17"
+      fill="url(#hudsonGlow)"
+      stroke="rgba(255,255,255,0.6)" strokeWidth="0.75"
+      opacity="0.9" />
+    {/* Signal glint */}
+    <ellipse cx="54" cy="53" rx="5" ry="3"
+      fill="rgba(255,255,255,0.7)"
+      style={{ filter: 'blur(1px)' }} />
   </svg>
 );
 
 // ── App ──────────────────────────────────────────────────────────────────────
 
-// Distinct semantic color per stage — Bauhaus + extended palette
+// Hudson Design Language palette — per stage
 const STAGE_COLORS = [
-  '#2B5EA0',  // 1 GATEWAY  — blue
-  '#C9382D',  // 2 PRISM    — red
-  '#D97706',  // 3 SPECTRAL — amber
-  '#0D9488',  // 4 PURIFY   — teal
-  '#7C3AED',  // 5 ASCEND   — violet
-  '#EA580C',  // 6 TEMPER   — orange
-  '#22C55E',  // 7 CAST     — green
+  '#d8a72a',  // 1 GATEWAY  — signal gold
+  '#c05070',  // 2 PRISM    — carmine-bright
+  '#c9d6db',  // 3 SPECTRAL — aqua haze
+  '#5a9fd4',  // 4 PURIFY   — atlantic-bright
+  '#e6dcc8',  // 5 ASCEND   — limestone
+  '#d8a72a',  // 6 TEMPER   — signal gold
+  '#c05070',  // 7 CAST     — carmine-bright
 ];
 
 const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
@@ -110,7 +125,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
           className="stage-overall-fill"
           style={{ backgroundColor: activeColor }}
           animate={{ width: `${progressPct}%` }}
-          transition={{ type: 'spring', stiffness: 80, damping: 20 }}
+          transition={{ duration: 0.36, ease: [0.22, 0.61, 0.36, 1] }}
         />
       </div>
       <div className="stage-overall-label" style={{ color: activeColor }}>
@@ -136,7 +151,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
                 x: 0,
                 scale: isActive ? 1 : 0.98,
               }}
-              transition={{ duration: 0.3, ease: [0.25, 1, 0.5, 1] }}
+              transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
             >
               {/* Bauhaus diagonal stripe sweep (active only) */}
               {isActive && (
@@ -154,7 +169,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
                 className="stage-block-accent"
                 style={{ backgroundColor: isDone || isActive ? color : 'transparent' }}
                 animate={{ scaleY: isActive ? 1 : isDone ? 1 : 0 }}
-                transition={{ duration: 0.3 }}
+                transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
               />
 
               {/* Bauhaus geometric number badge */}
@@ -172,7 +187,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
                 transition={isActive
                   ? { rotate: { repeat: Infinity, duration: 3, ease: 'easeInOut' },
                       scale: { repeat: Infinity, duration: 1.5, ease: 'easeInOut' } }
-                  : { duration: 0.25 }
+                  : { duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }
                 }
               >
                 {isDone ? '✓' : step.id}
@@ -183,7 +198,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
                   className="stage-block-title"
                   style={{ color: isActive ? color : undefined }}
                   animate={{ letterSpacing: isActive ? '2px' : '1.2px' }}
-                  transition={{ duration: 0.4 }}
+                  transition={{ duration: 0.36, ease: [0.22, 0.61, 0.36, 1] }}
                 >
                   {step.label}
                 </motion.div>
@@ -192,7 +207,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
                     className="stage-block-sub"
                     initial={{ opacity: 0, y: 4, x: -8 }}
                     animate={{ opacity: 1, y: 0, x: 0 }}
-                    transition={{ delay: 0.1, duration: 0.3 }}
+                    transition={{ delay: 0.12, duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
                   >
                     {step.sublabel}
                   </motion.div>
@@ -216,7 +231,7 @@ const AnimatedStageProgress = ({ currentStep }: { currentStep: number }) => {
                   style={{ borderColor: color }}
                   initial={{ opacity: 0.6, scale: 1.5 }}
                   animate={{ opacity: 0, scale: 1 }}
-                  transition={{ duration: 0.5 }}
+                  transition={{ duration: 0.36, ease: [0.22, 0.61, 0.36, 1] }}
                 />
               )}
             </motion.div>
@@ -340,6 +355,10 @@ const BauhausPlayer = ({
           onEnded={onEnded}
           onTimeUpdate={onTimeUpdate}
           onLoadedMetadata={onLoadedMetadata}
+          onError={(e) => {
+            console.error("Audio playback error:", e);
+            // Optionally could bubble up, but mainly needed for the external main tags
+          }}
         />
       )}
     </div>
@@ -355,7 +374,7 @@ export default function App() {
   const [outputFormat,   setOutputFormat]   = useState<OutputFormat>('FLAC');
   const [exportFormat,   setExportFormat]   = useState<OutputFormat>('FLAC');
   const [denoiseStrength, setDenoiseStrength] = useState(55);
-  const [noiseProfile,   setNoiseProfile]   = useState('AUTO');
+  // noiseProfile: future — pipeline preset selector
   const [restorationSteps, setRestorationSteps] = useState(16);
   const [generationGuidance, setGenerationGuidance] = useState(0.50);
   const [highPrecision,  setHighPrecision]  = useState(true);
@@ -386,7 +405,6 @@ export default function App() {
   const [outputIsPlaying,     setOutputIsPlaying]     = useState(false);
   const [outputAudioTime,     setOutputAudioTime]     = useState(0);
   const [outputAudioDuration, setOutputAudioDuration] = useState(0);
-  const [outputVolume, setOutputVolume] = useState(1.0);
 
   // Output state
   const [saveStatus,   setSaveStatus]  = useState<string | null>(null);
@@ -497,11 +515,6 @@ export default function App() {
     const percent = (e.clientX - rect.left) / rect.width;
     outputAudioRef.current.currentTime = percent * outputAudioDuration;
     setOutputAudioTime(percent * outputAudioDuration);
-  };
-  const handleOutputVolume = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const vol = parseFloat(e.target.value);
-    setOutputVolume(vol);
-    if (outputAudioRef.current) outputAudioRef.current.volume = vol;
   };
 
   // ── Reset helpers ────────────────────────────────────────────────────────
@@ -702,7 +715,7 @@ export default function App() {
               initial={{ scale: 0.85, y: 30 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.85, y: 30 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
               onClick={e => e.stopPropagation()}
             >
               <div className="easter-egg-header">
@@ -772,7 +785,7 @@ export default function App() {
                 disabled={isRunning}
                 whileHover={!isRunning ? { scale: 1.03, backgroundColor: 'var(--gray-1)' } : {}}
                 whileTap={!isRunning ? { scale: 0.95 } : {}}
-                transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                transition={{ duration: 0.12, ease: [0.22, 0.61, 0.36, 1] }}
               >
                 {m}
               </motion.button>
@@ -791,7 +804,7 @@ export default function App() {
                   disabled={isRunning}
                   whileHover={!isRunning ? { scale: 1.05, backgroundColor: 'var(--gray-1)' } : {}}
                   whileTap={!isRunning ? { scale: 0.92 } : {}}
-                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                  transition={{ duration: 0.12, ease: [0.22, 0.61, 0.36, 1] }}
                 >
                   {f}x
                 </motion.button>
@@ -811,7 +824,7 @@ export default function App() {
                   disabled={isRunning}
                   whileHover={!isRunning ? { scale: 1.05, backgroundColor: 'var(--gray-1)' } : {}}
                   whileTap={!isRunning ? { scale: 0.92 } : {}}
-                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                  transition={{ duration: 0.12, ease: [0.22, 0.61, 0.36, 1] }}
                 >
                   {f}
                 </motion.button>
@@ -1021,6 +1034,10 @@ export default function App() {
               onEnded={() => { setInputIsPlaying(false); setInputAudioTime(0); }}
               onTimeUpdate={() => setInputAudioTime(inputAudioRef.current?.currentTime ?? 0)}
               onLoadedMetadata={() => setInputAudioDuration(inputAudioRef.current?.duration ?? 0)}
+              onError={(e) => {
+                const err = (e.target as HTMLAudioElement).error;
+                appendLog(`[ERROR] Audio playback failed: code ${err?.code || 'unknown'}`);
+              }}
               style={{ display: 'none' }}
             />
             <AnimatePresence mode="wait">
@@ -1126,7 +1143,7 @@ export default function App() {
                     className="completion-card"
                     initial={{ scale: 0.9, y: 20 }}
                     animate={{ scale: 1, y: 0 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+                    transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
                   >
                     <div className="completion-check">{'[OK]'}</div>
                     <h2 className="completion-title">RESTORATION COMPLETE</h2>
@@ -1166,6 +1183,10 @@ export default function App() {
                       onEnded={() => { setOutputIsPlaying(false); setOutputAudioTime(0); }}
                       onTimeUpdate={() => setOutputAudioTime(outputAudioRef.current?.currentTime ?? 0)}
                       onLoadedMetadata={() => setOutputAudioDuration(outputAudioRef.current?.duration ?? 0)}
+                      onError={(e) => {
+                        const err = (e.target as HTMLAudioElement).error;
+                        appendLog(`[ERROR] Output audio playback failed: code ${err?.code || 'unknown'}`);
+                      }}
                     />
 
 
