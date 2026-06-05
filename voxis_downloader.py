@@ -24,7 +24,7 @@ def download_missing_models() -> bool:
     try:
         from modules.uvr_processor import GlassStoneSeparator
         from modules.diffhiervc_wrapper import DiffHierVCWrapper
-        from modules.voicerestore_wrapper import VoiceRestoreWrapper
+        from modules.dfn_wrapper import DeepFilterNetWrapper
         from modules.upsampler import TrinityUpscaler
         
         print("\n[1/4] Warming SEPARATE model...")
@@ -35,8 +35,8 @@ def download_missing_models() -> bool:
         diff._ensure_loaded()
         
         print("\n[3/4] Warming DENOISE model...")
-        vr = VoiceRestoreWrapper()
-        vr._initialize_model()
+        vr = DeepFilterNetWrapper()
+        vr._ensure_loaded()
         
         print("\n[4/4] Warming UPSCALE model...")
         TrinityUpscaler(device='cpu', quality="FAST")
