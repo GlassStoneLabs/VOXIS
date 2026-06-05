@@ -91,3 +91,12 @@ app/src-tauri/binaries/
 trinity_engine/coreml/
 app/src-tauri/binaries
 trinity_engine/coreml
+
+# Dormant / removed in v5 Dense cleanup — do not re-commit
+/VOXIS DENSE/
+/Install VOXIS.app/
+/VOXIS Launcher.app/
+*.app/
+.hudson_design/
+extracted_hudson.css
+hudson_design.zip
