@@ -1,4 +1,4 @@
-// VOXIS V4.0.0 DENSE — Bauhaus Desktop UI (Tauri)
+// VOXIS V4.0.0 DENSE — Hudson Design Language v4 Desktop UI (Tauri)
 // Copyright © 2026 Glass Stone LLC. All Rights Reserved.
 // CEO: Gabriel B. Rodriguez | Powered by Trinity V8.2
 
@@ -7,12 +7,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import UpdateBanner, { CHECK_UPDATES_EVENT } from './components/UpdateBanner';
 import './App.css';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type ProcessingMode = 'QUICK' | 'STANDARD' | 'EXTREME';
-type UpscaleFactor  = 1 | 2 | 4;
-type OutputFormat   = 'WAV' | 'WAV24' | 'WAV32' | 'FLAC' | 'ALAC' | 'MP3';
+// Only the formats the host actually passes through to the engine (others were
+// silently downgraded to WAV — removed to keep the UI honest).
+type OutputFormat   = 'WAV' | 'FLAC' | 'MP3';
 type PipelineStatus = 'idle' | 'running' | 'done' | 'error';
 
 interface Step {
@@ -62,39 +64,56 @@ function fmtTime(s: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
-// ── Logo (Hudson Glass Mark) ─────────────────────────────────────────────────
+// ── Logo (Hudson Glass Mark · v4) ────────────────────────────────────────────
+// "A material, a palette, a horizon." A single lacquered-glass pane: Atlantic sky
+// over Carmine ground, a Signal horizon line, one specular glint, a sparing teal
+// fringe (the v4 interactive accent). Calmer and glassier than the v3 mark.
 const Logo = () => (
   <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" className="logo-svg">
     <defs>
-      <linearGradient id="hudsonGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#c05070" />   {/* carmine-bright */}
-        <stop offset="100%" stopColor="#6b1721" />  {/* carmine */}
+      <linearGradient id="voxisHorizon" x1="0" y1="0" x2="0" y2="120" gradientUnits="userSpaceOnUse">
+        <stop offset="0%"   stopColor="#265282" />  {/* Light Atlantic */}
+        <stop offset="49%"  stopColor="#1a3a5c" />  {/* Atlantic */}
+        <stop offset="51%"  stopColor="#8a1e2a" />  {/* Light Carmine */}
+        <stop offset="100%" stopColor="#6b1721" />  {/* Carmine */}
       </linearGradient>
-      <linearGradient id="hudsonGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#d8a72a" />    {/* signal */}
-        <stop offset="100%" stopColor="#1a3a5c" />  {/* atlantic */}
-      </linearGradient>
-      <radialGradient id="hudsonGlow" cx="50%" cy="40%" r="60%">
-        <stop offset="0%" stopColor="rgba(255,255,255,0.55)" />
+      <radialGradient id="voxisGlint" cx="38%" cy="30%" r="48%">
+        <stop offset="0%"   stopColor="rgba(255,255,255,0.85)" />
         <stop offset="100%" stopColor="rgba(255,255,255,0)" />
       </radialGradient>
+      <clipPath id="voxisDisc"><circle cx="60" cy="60" r="48" /></clipPath>
     </defs>
-    {/* Outer rim — carmine */}
-    <circle cx="60" cy="60" r="54" stroke="url(#hudsonGrad1)" strokeWidth="1.5" opacity="0.7" />
-    {/* Atlantic fill triangle (upward) */}
-    <polygon points="60,22 94,78 26,78" fill="url(#hudsonGrad2)" opacity="0.65" />
-    {/* Carmine fill triangle (downward) */}
-    <polygon points="60,98 26,42 94,42" fill="url(#hudsonGrad1)" opacity="0.35" />
-    {/* Liquid glass centre disc */}
-    <circle cx="60" cy="60" r="17"
-      fill="url(#hudsonGlow)"
-      stroke="rgba(255,255,255,0.6)" strokeWidth="0.75"
-      opacity="0.9" />
-    {/* Signal glint */}
-    <ellipse cx="54" cy="53" rx="5" ry="3"
-      fill="rgba(255,255,255,0.7)"
-      style={{ filter: 'blur(1px)' }} />
+    {/* Glass pane — disc filled with the horizon */}
+    <circle cx="60" cy="60" r="48" fill="url(#voxisHorizon)" />
+    <g clipPath="url(#voxisDisc)">
+      {/* Signal horizon line */}
+      <rect x="12" y="58.6" width="96" height="1.4" fill="#d8a72a" opacity="0.9" />
+      {/* Specular sweep */}
+      <ellipse cx="46" cy="40" rx="27" ry="15" fill="url(#voxisGlint)" />
+    </g>
+    {/* Thin outer rim — dark subtle (v4 restraint for Light Mode) */}
+    <circle cx="60" cy="60" r="48" stroke="rgba(0,0,0,0.15)" strokeWidth="1.25" />
+    {/* Teal fringe — interactive accent, sparing lower-right arc */}
+    <path d="M61 108 A48 48 0 0 0 103 83" stroke="#4a9b95" strokeWidth="1.4" opacity="0.8" strokeLinecap="round" />
+    {/* Single glint */}
+    <circle cx="44" cy="40" r="3.2" fill="rgba(255,255,255,0.95)" />
   </svg>
+);
+
+// ── Inline UI icons (v4 — crisp SVG, replacing text glyphs) ───────────────────
+const PlayIcon = () => (
+  <svg className="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+);
+const PauseIcon = () => (
+  <svg className="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <rect x="6.6" y="5" width="3.6" height="14" rx="1" /><rect x="13.8" y="5" width="3.6" height="14" rx="1" />
+  </svg>
+);
+const CheckIcon = () => (
+  <svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+);
+const CloseIcon = () => (
+  <svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
 );
 
 // ── App ──────────────────────────────────────────────────────────────────────
@@ -317,18 +336,17 @@ const BauhausPlayer = ({
       <div className="bh-player-controls">
         {/* Play/pause — Bauhaus circle button */}
         <motion.button
-          className="bh-play-btn"
+          className="bh-play-btn lg dot"
           style={{ backgroundColor: accentColor }}
           onClick={onTogglePlay}
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.92 }}
           disabled={!src}
         >
-          {isPlaying ? (
-            <span className="bh-icon-pause">▐▐</span>
-          ) : (
-            <span className="bh-icon-play">▶</span>
-          )}
+          <div className="lg-spec"></div>
+          <div className="lg-glint"></div>
+          <div className="lg-fringe"></div>
+          <div className="lg-content">{isPlaying ? <PauseIcon /> : <PlayIcon />}</div>
         </motion.button>
 
         {/* Volume label + slider */}
@@ -370,14 +388,11 @@ export default function App() {
   const [inputFile,      setInputFile]      = useState<string | null>(null);
   const [outputFile,     setOutputFile]     = useState<string | null>(null);
   const [processingMode, setProcessingMode] = useState<ProcessingMode>('STANDARD');
-  const [upscaleFactor,  setUpscaleFactor]  = useState<UpscaleFactor>(4);
   const [outputFormat,   setOutputFormat]   = useState<OutputFormat>('FLAC');
   const [exportFormat,   setExportFormat]   = useState<OutputFormat>('FLAC');
   const [denoiseStrength, setDenoiseStrength] = useState(55);
   // noiseProfile: future — pipeline preset selector
   const [restorationSteps, setRestorationSteps] = useState(16);
-  const [generationGuidance, setGenerationGuidance] = useState(0.50);
-  const [highPrecision,  setHighPrecision]  = useState(true);
   const [stereoOutput,   setStereoOutput]   = useState(true);
   const [ramLimit,       setRamLimit]       = useState(75);
 
@@ -440,16 +455,13 @@ export default function App() {
     if (processingMode === 'EXTREME') {
       setDenoiseStrength(85);
       setRestorationSteps(128);
-      setGenerationGuidance(0.85);
     } else if (processingMode === 'STANDARD') {
       setDenoiseStrength(75);
       setRestorationSteps(32);
-      setGenerationGuidance(0.65);
     } else {
       // QUICK
       setDenoiseStrength(55);
       setRestorationSteps(16);
-      setGenerationGuidance(0.50);
     }
   }, [processingMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -484,15 +496,16 @@ export default function App() {
     const step = detectStep(line);
     if (step !== null) setCurrentStep(step);
 
-    // Parse auto-EQ
-    if (line.includes('Auto-EQ:')) {
-      const hpfM   = line.match(/HPF=(\d+)Hz/);
-      const lpfM   = line.match(/LPF=(\d+)Hz/);
-      const vocalM = line.match(/Vocal=([+-]?[\d.]+)dB/);
-      if (hpfM)   setAutoHPF(parseInt(hpfM[1]));
-      if (lpfM)   setAutoLPF(parseInt(lpfM[1]));
-      if (vocalM) setAutoVocal(parseFloat(vocalM[1]));
-    }
+    // Parse Auto-EQ telemetry. The engine prints HPF/LPF (and sometimes Vocal)
+    // on the mastering line as "HPF=80Hz | … | LPF=18000Hz" — match the fields
+    // wherever they appear instead of gating on a fixed "Auto-EQ:" prefix the
+    // frozen engine binary does not actually emit.
+    const hpfM   = line.match(/HPF=\s*(\d+)\s*Hz/i);
+    const lpfM   = line.match(/LPF=\s*(\d+)\s*Hz/i);
+    const vocalM = line.match(/Vocal[=:\s]+([+-]?[\d.]+)\s*dB/i);
+    if (hpfM)   setAutoHPF(parseInt(hpfM[1], 10));
+    if (lpfM)   setAutoLPF(parseInt(lpfM[1], 10));
+    if (vocalM) setAutoVocal(parseFloat(vocalM[1]));
   }, []);
 
   // ── Audio Scrubbing & Volume ───────────────────────────────────────────
@@ -720,7 +733,7 @@ export default function App() {
             >
               <div className="easter-egg-header">
                 <span className="easter-egg-label">GLASS STONE ARCHIVE</span>
-                <button className="easter-egg-close" onClick={() => setShowEasterEgg(false)}>✕</button>
+                <button className="easter-egg-close" onClick={() => setShowEasterEgg(false)}><CloseIcon /></button>
               </div>
               <div className="easter-egg-title">MERCEDES-BENZ 600 GROSSER</div>
               <div className="easter-egg-sub">W100 · 1963–1981 · THE GROSSER MERCEDES</div>
@@ -752,10 +765,18 @@ export default function App() {
         <div className="header-subtitle">
           VOICE RESTORATION V4.0.0 | BY GLASS STONE
         </div>
-        <div className="header-version">
+        <div
+          className="header-version"
+          style={{ cursor: 'pointer' }}
+          title="Check for updates"
+          onClick={() => window.dispatchEvent(new Event(CHECK_UPDATES_EVENT))}
+        >
           GUI V4.0.0 // ENGINE V8.2
         </div>
       </header>
+
+      {/* ── AUTO-UPDATE BANNER ── */}
+      <UpdateBanner />
 
       {/* ── BODY ── */}
       <div className="app-body">
@@ -780,53 +801,39 @@ export default function App() {
             {(['QUICK', 'STANDARD', 'EXTREME'] as ProcessingMode[]).map(m => (
               <motion.button
                 key={m}
-                className={`mode-btn ${processingMode === m ? 'active' : ''} ${m === 'EXTREME' && processingMode === m ? 'extreme' : ''}`}
+                className={`mode-btn lg bar ${processingMode === m ? 'active pressed' : ''} ${m === 'EXTREME' && processingMode === m ? 'extreme' : ''}`}
                 onClick={() => setProcessingMode(m)}
                 disabled={isRunning}
-                whileHover={!isRunning ? { scale: 1.03, backgroundColor: 'var(--gray-1)' } : {}}
+                whileHover={!isRunning ? { scale: 1.03 } : {}}
                 whileTap={!isRunning ? { scale: 0.95 } : {}}
                 transition={{ duration: 0.12, ease: [0.22, 0.61, 0.36, 1] }}
               >
-                {m}
+                <div className="lg-spec"></div>
+                <div className="lg-glint"></div>
+                <div className="lg-fringe"></div>
+                <div className="lg-content">{m}</div>
               </motion.button>
             ))}
-          </div>
-
-          {/* Upscale Factor */}
-          <div className="sb-section">
-            <div className="sb-label">UPSCALE FACTOR</div>
-            <div className="btn-row">
-              {([1, 2, 4] as UpscaleFactor[]).map(f => (
-                <motion.button
-                  key={f}
-                  className={`factor-btn ${upscaleFactor === f ? 'active' : ''}`}
-                  onClick={() => setUpscaleFactor(f)}
-                  disabled={isRunning}
-                  whileHover={!isRunning ? { scale: 1.05, backgroundColor: 'var(--gray-1)' } : {}}
-                  whileTap={!isRunning ? { scale: 0.92 } : {}}
-                  transition={{ duration: 0.12, ease: [0.22, 0.61, 0.36, 1] }}
-                >
-                  {f}x
-                </motion.button>
-              ))}
-            </div>
           </div>
 
           {/* Output Format */}
           <div className="sb-section">
             <div className="sb-label">OUTPUT FORMAT</div>
             <div className="btn-row">
-              {(['WAV', 'FLAC', 'MP3', 'WAV24', 'WAV32', 'ALAC'] as OutputFormat[]).map(f => (
+              {(['WAV', 'FLAC', 'MP3'] as OutputFormat[]).map(f => (
                 <motion.button
                   key={f}
-                  className={`format-btn ${outputFormat === f ? 'active' : ''}`}
+                  className={`format-btn lg bar ${outputFormat === f ? 'active pressed' : ''}`}
                   onClick={() => { setOutputFormat(f); setExportFormat(f); }}
                   disabled={isRunning}
-                  whileHover={!isRunning ? { scale: 1.05, backgroundColor: 'var(--gray-1)' } : {}}
+                  whileHover={!isRunning ? { scale: 1.05 } : {}}
                   whileTap={!isRunning ? { scale: 0.92 } : {}}
                   transition={{ duration: 0.12, ease: [0.22, 0.61, 0.36, 1] }}
                 >
-                  {f}
+                  <div className="lg-spec"></div>
+                  <div className="lg-glint"></div>
+                  <div className="lg-fringe"></div>
+                  <div className="lg-content">{f}</div>
                 </motion.button>
               ))}
             </div>
@@ -879,36 +886,6 @@ export default function App() {
             />
           </div>
 
-          {/* Generation Guidance */}
-          <div className="sb-section">
-            <div className="sb-label-row">
-              <span className="sb-label no-mb lbl-red">GENERATION GUIDANCE</span>
-              <span className="sb-value">{generationGuidance.toFixed(2)}</span>
-            </div>
-            <input
-              type="range" min={0.5} max={3.0} step={0.05} value={generationGuidance}
-              onChange={e => setGenerationGuidance(+e.target.value)}
-              className="bauhaus-range range-red"
-              disabled={isRunning}
-            />
-          </div>
-
-          {/* High Precision */}
-          <div className="sb-section">
-            <div className="toggle-item">
-              <span className="sb-label no-mb">HIGH PRECISION</span>
-              <motion.label
-                className="toggle-switch"
-                whileHover={!isRunning ? { scale: 1.05 } : {}}
-                whileTap={!isRunning ? { scale: 0.95 } : {}}
-              >
-                <input type="checkbox" checked={highPrecision}
-                  onChange={e => setHighPrecision(e.target.checked)} disabled={isRunning} />
-                <span className="toggle-track green" />
-              </motion.label>
-            </div>
-          </div>
-
           {/* Stereo Output */}
           <div className="sb-section">
             <div className="toggle-item">
@@ -920,7 +897,14 @@ export default function App() {
               >
                 <input type="checkbox" checked={stereoOutput}
                   onChange={e => setStereoOutput(e.target.checked)} disabled={isRunning} />
-                <span className="toggle-track blue" />
+                <div className="toggle-track blue lg bar">
+                  <div className="lg-spec"></div>
+                  <div className="lg-fringe"></div>
+                </div>
+                <div className="toggle-thumb lg dot">
+                  <div className="lg-spec"></div>
+                  <div className="lg-glint"></div>
+                </div>
               </motion.label>
             </div>
           </div>
@@ -966,20 +950,36 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="log-viewer sidebar-logs" ref={logBoxRef}>
-                  {logs.map((line, i) => (
-                    <div
-                      key={i}
-                      className={`log-line ${
-                        line.includes('[ERROR]') || line.includes('[!]') ? 'log-error'
-                        : line.includes('[OK]') || line.includes('✓') || line.includes('Complete') ? 'log-ok'
-                        : line.startsWith('>>') ? 'log-step'
-                        : ''
-                      }`}
-                    >
-                      {line}
+                <div className="eink-device" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <div className="eink-btn-prev"></div>
+                  <div className="eink-btn-next"></div>
+                  <div className="eink-power"></div>
+                  <div className="eink-screen" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <div className="e-status">
+                      <span>SYSTEM LOG</span>
+                      <div className="b">
+                        <span className={`bar ${status === 'running' ? '' : 'off'}`}></span>
+                        <span className={`bar ${status === 'running' ? '' : 'off'}`}></span>
+                        <span className={`bar ${status === 'running' ? '' : 'off'}`}></span>
+                      </div>
                     </div>
-                  ))}
+                    <div className="eink-rule double"></div>
+                    <div className="eink-body log-viewer sidebar-logs" ref={logBoxRef} style={{ padding: '3mm 4mm' }}>
+                      {logs.map((line, i) => (
+                        <div
+                          key={i}
+                          className={`log-line ${
+                            line.includes('[ERROR]') || line.includes('[!]') ? 'log-error'
+                            : line.includes('[OK]') || line.includes('✓') || line.includes('Complete') ? 'log-ok'
+                            : line.startsWith('>>') ? 'log-step'
+                            : ''
+                          }`}
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </motion.div>
             )}
@@ -1012,12 +1012,15 @@ export default function App() {
           ) : (
             <div className="file-strip file-strip-empty">
               <motion.button
-                className="btn-select-file"
+                className="btn-select-file lg bar"
                 onClick={handleSelectFile}
                 whileHover={{ scale: 1.02, y: -1 }}
                 whileTap={{ scale: 0.98 }}
               >
-                + SELECT AUDIO FILE
+                <div className="lg-spec"></div>
+                <div className="lg-glint"></div>
+                <div className="lg-fringe"></div>
+                <div className="lg-content">+ SELECT AUDIO FILE</div>
               </motion.button>
             </div>
           )}
@@ -1101,13 +1104,16 @@ export default function App() {
                 <div className="action-bar">
                   {!isRunning ? (
                     <motion.button
-                      className="btn-initiate"
+                      className="btn-initiate lg bar"
                       onClick={handleProcess}
                       disabled={!canProcess}
                       whileHover={canProcess ? { scale: 1.02, y: -2 } : {}}
                       whileTap={canProcess ? { scale: 0.98 } : {}}
                     >
-                      INITIATE RESTORATION
+                      <div className="lg-spec"></div>
+                      <div className="lg-glint"></div>
+                      <div className="lg-fringe"></div>
+                      <div className="lg-content">INITIATE RESTORATION</div>
                     </motion.button>
                   ) : (
                     <motion.button
@@ -1145,7 +1151,7 @@ export default function App() {
                     animate={{ scale: 1, y: 0 }}
                     transition={{ duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
                   >
-                    <div className="completion-check">{'[OK]'}</div>
+                    <div className="completion-check"><CheckIcon /></div>
                     <h2 className="completion-title">RESTORATION COMPLETE</h2>
                     <p className="completion-sub">48kHz / Stereo</p>
 
@@ -1155,7 +1161,7 @@ export default function App() {
                       <div className="ba-row">
                         <span className="ba-label">BEFORE</span>
                         <button className="ba-play" onClick={toggleInputPlay}>
-                          {inputIsPlaying ? '▐▐' : '▶'}
+                          {inputIsPlaying ? <PauseIcon /> : <PlayIcon />}
                         </button>
                         <div className="ba-bar" onClick={handleInputSeek}>
                           <div className="ba-progress" style={{ width: `${inputAudioDuration ? (inputAudioTime / inputAudioDuration) * 100 : 0}%` }} />
@@ -1166,7 +1172,7 @@ export default function App() {
                       <div className="ba-row">
                         <span className="ba-label">AFTER</span>
                         <button className="ba-play" onClick={toggleOutputPlay}>
-                          {outputIsPlaying ? '▐▐' : '▶'}
+                          {outputIsPlaying ? <PauseIcon /> : <PlayIcon />}
                         </button>
                         <div className="ba-bar" onClick={handleOutputSeek}>
                           <div className="ba-progress" style={{ width: `${outputAudioDuration ? (outputAudioTime / outputAudioDuration) * 100 : 0}%` }} />
@@ -1193,7 +1199,7 @@ export default function App() {
                     <div className="export-section">
                       <div className="export-label">EXPORT FORMAT</div>
                       <div className="export-btns">
-                        {(['WAV', 'FLAC', 'MP3', 'WAV24', 'WAV32', 'ALAC'] as OutputFormat[]).map(f => (
+                        {(['WAV', 'FLAC', 'MP3'] as OutputFormat[]).map(f => (
                           <motion.button
                             key={f}
                             className={`export-fmt-btn ${exportFormat === f ? 'active' : ''}`}
@@ -1208,12 +1214,15 @@ export default function App() {
                     </div>
 
                     <motion.button
-                      className="btn-export"
+                      className="btn-export lg bar"
                       onClick={handleSaveAs}
                       whileHover={{ scale: 1.03, y: -2 }}
                       whileTap={{ scale: 0.97 }}
                     >
-                      EXPORT AUDIO ({exportFormat})
+                      <div className="lg-spec"></div>
+                      <div className="lg-glint"></div>
+                      <div className="lg-fringe"></div>
+                      <div className="lg-content">EXPORT AUDIO ({exportFormat})</div>
                     </motion.button>
 
                     <motion.button
