@@ -55,29 +55,6 @@ MODELS = {
 }
 
 
-def download_voice_restore():
-    """Downloads the VoiceRestore weights via HuggingFace"""
-    print("─" * 50)
-    print("[3/4] Downloading VoiceRestore (Transformer-Diffusion)...")
-    print("─" * 50)
-    try:
-        from huggingface_hub import hf_hub_download
-        
-        target_dir = os.path.join(DEPS_DIR, "voicerestore")
-        os.makedirs(target_dir, exist_ok=True)
-        
-        print("Downloading VoiceRestore checkpoint (voicerestore-1.1.pth)...")
-        cache_path = hf_hub_download(
-            repo_id="jadechoghari/VoiceRestore", 
-            filename="pytorch_model.bin",
-            cache_dir=target_dir
-        )
-        print(f"[OK] VoiceRestore downloaded: {cache_path}")
-        return True
-    except Exception as e:
-        print(f"✗ VoiceRestore download failed: {e}")
-        return False
-
 
 def check_models():
     """Check which models are already downloaded."""
@@ -92,29 +69,12 @@ def check_models():
     if not sep_found:
         all_present = False
 
-    # Check DeepFilterNet model (uses OS-specific cache)
-    df_paths = [
-        os.path.expanduser("~/Library/Caches/DeepFilterNet"),  # macOS
-        os.path.expanduser("~/.cache/DeepFilterNet"),          # Linux
-    ]
-    df_distro = os.path.join(DISTRO_DIR, "deepfilternet")
-    df_found = _dir_has_files(df_distro)
-    df_src = df_distro
-    for p in df_paths:
-        if _dir_has_files(p):
-            df_found = True
-            df_src = p
-            break
-    _print_status("deepfilternet", "DeepFilterNet3", df_found, df_src)
+    # Check DeepFilterNet model
+    df_dir = os.path.join(DEPS_DIR, "deepfilternet", "DeepFilterNet3")
+    df_distro = os.path.join(DISTRO_DIR, "deepfilternet", "DeepFilterNet3")
+    df_found = _dir_has_files(df_dir) or _dir_has_files(df_distro)
+    _print_status("deepfilternet", "DeepFilterNet3", df_found, df_dir)
     if not df_found:
-        all_present = False
-
-    # Check VoiceRestore model
-    vr_dir = os.path.join(DEPS_DIR, "voicerestore")
-    vr_distro = os.path.join(DISTRO_DIR, "voicerestore")
-    vr_found = _dir_has_files(vr_dir) or _dir_has_files(vr_distro)
-    _print_status("voicerestore", "VoiceRestore", vr_found, vr_dir)
-    if not vr_found:
         all_present = False
 
     # Check AudioSR model
@@ -162,22 +122,19 @@ def download_all():
     print("[2/4] Downloading DeepFilterNet3...")
     print("─" * 50)
     try:
-        from df.enhance import init_df
-        model, df_state, _ = init_df()
-        print(f"[[OK]] DeepFilterNet3 downloaded (sample rate: {df_state.sr()}Hz).\n")
-        del model, df_state
+        from huggingface_hub import snapshot_download
+        df_target = os.path.join(DEPS_DIR, "deepfilternet", "DeepFilterNet3")
+        os.makedirs(df_target, exist_ok=True)
+        snapshot_download(
+            repo_id="Rikorose/DeepFilterNet3",
+            cache_dir=df_target,
+            local_dir=df_target,
+            local_dir_use_symlinks=False
+        )
+        print(f"[[OK]] DeepFilterNet3 downloaded to {df_target}.\n")
+
     except Exception as e:
         print(f"[✗] DeepFilterNet3 download failed: {e}\n")
-
-    # ── 3. VoiceRestore ──────────────────────────────────────────────────
-    print("─" * 50)
-    print("[3/4] Downloading VoiceRestore (Transformer-Diffusion)...")
-    print("─" * 50)
-    try:
-        download_voice_restore()
-        print("[[OK]] VoiceRestore downloaded and verified.\n")
-    except Exception as e:
-        print(f"[✗] VoiceRestore download failed: {e}\n")
 
     # ── 4. AudioSR ──────────────────────────────────────────────────────
     print("─" * 50)
@@ -215,30 +172,14 @@ def copy_to_distro():
     else:
         print("[SKIP] audio_separator not found in dependencies/")
 
-    # ── 2. DeepFilterNet (from OS-specific cache) ─────────────────────────
-    df_paths = [
-        os.path.expanduser("~/Library/Caches/DeepFilterNet"),  # macOS
-        os.path.expanduser("~/.cache/DeepFilterNet"),          # Linux
-    ]
+    # ── 2. DeepFilterNet ──────────────────────────────────────────────
+    df_src = os.path.join(DEPS_DIR, "deepfilternet")
     dst = os.path.join(DISTRO_DIR, "deepfilternet")
-    df_found = False
-    for df_src in df_paths:
-        if _dir_has_files(df_src):
-            _mirror_dir(df_src, dst)
-            print(f"[[OK]] deepfilternet → distro/ ({_dir_size(dst)})")
-            df_found = True
-            break
-    if not df_found:
-        print("[SKIP] DeepFilterNet not found in system cache")
-
-    # ── 3. VoiceRestore ──────────────────────────────────────────────────
-    vr_src = os.path.join(DEPS_DIR, "voicerestore")
-    vr_dst = os.path.join(DISTRO_DIR, "voicerestore")
-    if _dir_has_files(vr_src):
-        _mirror_dir(vr_src, vr_dst)
-        print(f"[[OK]] voicerestore → distro/ ({_dir_size(vr_dst)})")
+    if _dir_has_files(df_src):
+        _mirror_dir(df_src, dst)
+        print(f"[[OK]] deepfilternet → distro/ ({_dir_size(dst)})")
     else:
-        print("[SKIP] VoiceRestore not found in dependencies/")
+        print("[SKIP] DeepFilterNet not found in dependencies/")
 
     # ── 4. AudioSR (from HuggingFace cache) ──────────────────────────────
     hf_src = os.path.join(DEPS_DIR, "huggingface")

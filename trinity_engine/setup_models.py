@@ -43,22 +43,11 @@ def setup():
 
     # ── 2. GS-FORGE (Neural Noise Reduction — DeepFilterNet3 backbone) ───
     src = os.path.join(DISTRO_DIR, "deepfilternet")
-    if platform.system() == "Darwin":
-        dst = os.path.expanduser("~/Library/Caches/DeepFilterNet")
-    else:
-        dst = os.path.expanduser("~/.cache/DeepFilterNet")
+    dst = os.path.join(DEPS_DIR, "deepfilternet")
     if os.path.isdir(src):
         _install(src, dst, "GS-FORGE")
     else:
         print("[SKIP] deepfilternet not in distro/")
-
-    # ── 3. GS-CRYSTAL (Neural Restoration — VoiceRestore backbone) ───────
-    src = os.path.join(DISTRO_DIR, "voicerestore")
-    dst = os.path.join(DEPS_DIR, "voicerestore")
-    if os.path.isdir(src):
-        _install(src, dst, "GS-CRYSTAL")
-    else:
-        print("[SKIP] voicerestore not in distro/")
 
     # ── 4. GS-ASCEND (Audio Super-Resolution — AudioSR backbone) ─────────
     src = os.path.join(DISTRO_DIR, "audiosr")
@@ -79,11 +68,8 @@ def check():
 
     checks = [
         ("GS-PRISM", os.path.join(DEPS_DIR, "audio_separator")),
-        ("GS-FORGE",
-         os.path.expanduser("~/Library/Caches/DeepFilterNet")
-         if platform.system() == "Darwin"
-         else os.path.expanduser("~/.cache/DeepFilterNet")),
-        ("GS-CRYSTAL", os.path.join(DEPS_DIR, "voicerestore")),
+        ("GS-FORGE", os.path.join(DEPS_DIR, "deepfilternet")),
+
         ("GS-ASCEND", os.path.join(DEPS_DIR, "huggingface")),
     ]
 

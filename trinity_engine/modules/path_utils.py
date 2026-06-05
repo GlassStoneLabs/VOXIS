@@ -58,12 +58,17 @@ def get_models_base():
 
 def download_file_with_debug(url: str, dest_path: str, name: str):
     """
-    JIT download helper that emits verbose DEBUG traces.
+    Offline Mode Enforced: Blocks JIT downloads.
+    Models must be bundled with the application.
     """
     if os.path.exists(dest_path):
-        print(f"[DEBUG] Model '{name}' already exists at {dest_path}")
+        print(f"[DEBUG] Model '{name}' verified at {dest_path}")
         return True
 
+    if os.environ.get("VOXIS_ALLOW_JIT") != "1":
+        print(f"[DEBUG] [ERROR] Model '{name}' missing. JIT download blocked by offline mode.")
+        raise RuntimeError(f"Offline Mode Enforced: Cannot download '{name}' from {url}. Please reinstall the models bundle.")
+        
     print(f"[DEBUG] Model '{name}' missing. Downloading JIT from: {url}")
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     tmp_path = dest_path + ".downloading"
@@ -97,8 +102,18 @@ def download_file_with_debug(url: str, dest_path: str, name: str):
 
 def snapshot_download_with_debug(repo_id: str, cache_dir: str, name: str):
     """
-    JIT huggingface_hub download wrapper with verbose DEBUG traces.
+    Offline Mode Enforced: Blocks JIT downloads.
+    Models must be bundled with the application.
     """
+    import glob
+    if glob.glob(os.path.join(cache_dir, "*")):
+        print(f"[DEBUG] Repo '{name}' verified at {cache_dir}")
+        return True
+
+    if os.environ.get("VOXIS_ALLOW_JIT") != "1":
+        print(f"[DEBUG] [ERROR] Repo '{name}' missing. JIT download blocked by offline mode.")
+        raise RuntimeError(f"Offline Mode Enforced: Cannot sync HuggingFace repo '{repo_id}' for '{name}'. Please reinstall the models bundle.")
+        
     try:
         from huggingface_hub import snapshot_download
     except ImportError:

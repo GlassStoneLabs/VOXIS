@@ -73,28 +73,17 @@ MODELS = [
         "download_url":"https://huggingface.co/subatomicseer/diffhiervc_checkpoints/resolve/main/vocoder/voc_bigvgan.pth"
     },
 
-    # ── GS-CRYSTAL (VoiceRestore transformer-diffusion) ───────────────────
+    # ── GS-CRYSTAL (DeepFilterNet 3) ──────────────────────────────────────
     {
-        "id":          "gs_crystal_voicerestore",
-        "name":        "GS-CRYSTAL (VoiceRestore)",
+        "id":          "gs_crystal_dfn",
+        "name":        "GS-CRYSTAL (DeepFilterNet 3)",
         "stage":       "DENOISE",
-        "repo_id":     "jadechoghari/VoiceRestore",
-        "filename":    "pytorch_model.bin",
-        "subdir":      "voicerestore",
-        "size_mb":     1100,
+        "repo_id":     "DeepFilterNet3",
+        "filename":    "config.ini",
+        "subdir":      "deepfilternet",
+        "size_mb":     50,
         "required":    True,
-        "description": "Flow-matching transformer for voice restoration (301M params)",
-    },
-    {
-        "id":          "gs_crystal_bigvgan",
-        "name":        "GS-VOCODER (BigVGAN v2 24kHz)",
-        "stage":       "DENOISE",
-        "repo_id":     "nvidia/bigvgan_v2_24khz_100band_256x",
-        "filename":    "bigvgan_generator.pt",
-        "subdir":      "huggingface",
-        "size_mb":     450,
-        "required":    True,
-        "description": "NVIDIA BigVGAN v2 vocoder for VoiceRestore output",
+        "description": "Ultra-fast neural network for high-fidelity noise suppression",
     },
 
     # ── GS-ASCEND (AudioSR latent diffusion upscaler) ─────────────────────

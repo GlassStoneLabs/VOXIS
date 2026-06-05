@@ -212,44 +212,90 @@ class AdaptiveChunker:
 
         print(f"[AdaptiveChunker] Assembling {len(processed_paths)} processed chunks...")
 
-        # Load first chunk to determine sample rate and channels
-        first_audio, first_sr = torchaudio.load(processed_paths[0])
-        sr = target_sr or first_sr
-
-        # Determine overlap in the processed audio's sample rate
-        # The overlap_sec is from the original split; processed chunks may have
-        # a different sample rate (e.g. 48kHz after upscale vs 44.1kHz source)
+        # Determine target sample rate and max possible size
+        first_info = torchaudio.info(processed_paths[0])
+        sr = target_sr or first_info.sample_rate
         overlap_sec = self._metadata.get("overlap_sec", 5)
         overlap_samples = int(overlap_sec * sr)
 
-        print(f"[AdaptiveChunker] Assembly SR: {sr}Hz | Overlap: {overlap_sec}s ({overlap_samples} samples)")
+        # 1. Calculate an absolute upper bound for memory allocation to avoid reallocation
+        max_samples_est = 0
+        for p in processed_paths:
+            try:
+                info = torchaudio.info(p)
+                c_frames = info.num_frames
+                if info.sample_rate != sr:
+                    c_frames = int(math.ceil(c_frames * sr / info.sample_rate))
+                max_samples_est += c_frames
+            except Exception as e:
+                print(f"[AdaptiveChunker] [WARNING] Could not read info for {p}: {e}")
 
-        # Start with first chunk
-        assembled = first_audio
+        # 2. Pre-allocate the master tensor
+        print(f"[AdaptiveChunker] Assembly SR: {sr}Hz | Overlap: {overlap_sec}s ({overlap_samples} samples)")
+        first_audio, _ = torchaudio.load(processed_paths[0])
+        if first_audio.shape[1] == 0:
+            raise ValueError("[AdaptiveChunker] First chunk is empty!")
+            
+        channels = first_audio.shape[0]
+        # Buffer slightly for rounding errors
+        assembled = torch.zeros((channels, max_samples_est + sr), dtype=torch.float32)
+
+        # 3. Stream chunks sequentially into the pre-allocated tensor
+        current_len = first_audio.shape[1]
+        assembled[:, :current_len] = first_audio
         del first_audio
+        
+        _fade_cache = {}
 
         for i in range(1, len(processed_paths)):
-            next_audio, next_sr = torchaudio.load(processed_paths[i])
+            try:
+                next_audio, next_sr = torchaudio.load(processed_paths[i])
 
-            # Resample if sample rates don't match
-            if next_sr != sr:
-                resampler = torchaudio.transforms.Resample(next_sr, sr)
-                next_audio = resampler(next_audio)
+                # Resample if sample rates don't match
+                if next_sr != sr:
+                    resampler = torchaudio.transforms.Resample(next_sr, sr)
+                    next_audio = resampler(next_audio)
 
-            # Match channel count
-            if next_audio.shape[0] != assembled.shape[0]:
-                if next_audio.shape[0] > assembled.shape[0]:
-                    next_audio = next_audio[:assembled.shape[0], :]
+                # Match channel count
+                if next_audio.shape[0] != channels:
+                    if next_audio.shape[0] > channels:
+                        next_audio = next_audio[:channels, :]
+                    else:
+                        next_audio = next_audio.repeat(channels // next_audio.shape[0] + 1, 1)
+                        next_audio = next_audio[:channels, :]
+
+                c_len = next_audio.shape[1]
+                overlap = min(overlap_samples, current_len, c_len)
+
+                if overlap > 0:
+                    if overlap not in _fade_cache:
+                        t = torch.linspace(0.0, torch.pi / 2, overlap)
+                        _fade_cache[overlap] = (torch.cos(t), torch.sin(t))
+                    fade_out, fade_in = _fade_cache[overlap]
+
+                    # Crossfade the overlap region in-place
+                    assembled[:, current_len - overlap : current_len] *= fade_out
+                    assembled[:, current_len - overlap : current_len] += next_audio[:, :overlap] * fade_in
+
+                    # Append the remainder of the chunk
+                    rest_len = c_len - overlap
+                    assembled[:, current_len : current_len + rest_len] = next_audio[:, overlap:]
+                    current_len += rest_len
                 else:
-                    next_audio = next_audio.repeat(assembled.shape[0] // next_audio.shape[0] + 1, 1)
-                    next_audio = next_audio[:assembled.shape[0], :]
+                    # No overlap available, just append
+                    assembled[:, current_len : current_len + c_len] = next_audio
+                    current_len += c_len
 
-            # Apply crossfade at the overlap boundary
-            assembled = self._crossfade_stitch(assembled, next_audio, overlap_samples)
+                del next_audio
+                print(f"[AdaptiveChunker] Stitched chunk {i+1}/{len(processed_paths)} "
+                      f"(total: {current_len/sr:.1f}s)")
+                      
+            except Exception as e:
+                print(f"[AdaptiveChunker] [ERROR] Failed to stitch chunk {i+1} ({processed_paths[i]}): {e}")
+                continue
 
-            del next_audio
-            print(f"[AdaptiveChunker] Stitched chunk {i+1}/{len(processed_paths)} "
-                  f"(total: {assembled.shape[-1]/sr:.1f}s)")
+        # Trim the pre-allocated tensor to the exact utilized length
+        assembled = assembled[:, :current_len]
 
         # Normalize to prevent clipping from crossfade accumulation
         peak = torch.max(torch.abs(assembled))
@@ -259,57 +305,12 @@ class AdaptiveChunker:
 
         torchaudio.save(output_path, assembled, sr)
         out_size = os.path.getsize(output_path) / (1024 * 1024)
-        duration = assembled.shape[-1] / sr
+        duration = current_len / sr
 
         print(f"[AdaptiveChunker] [OK] Assembly complete: {duration:.1f}s | "
               f"{sr}Hz | {out_size:.1f} MB → {output_path}")
 
         return output_path
-
-    @staticmethod
-    def _crossfade_stitch(left: torch.Tensor, right: torch.Tensor,
-                          overlap_samples: int,
-                          _fade_cache: dict = {}) -> torch.Tensor:
-        """
-        Stitch two audio tensors with an equal-power cosine crossfade.
-
-        Equal-power crossfade (cos²θ + sin²θ = 1) preserves constant energy
-        across the stitch region, eliminating the ~3 dB dip that linear
-        crossfades produce and preventing phase-cancellation artifacts.
-
-        left:   (..., T_left)
-        right:  (..., T_right)
-        overlap_samples: number of samples where they overlap
-
-        Returns: (..., T_left + T_right - overlap_samples)
-        """
-        if overlap_samples <= 0:
-            return torch.cat([left, right], dim=-1)
-
-        # Clamp overlap to what's actually available
-        overlap = min(overlap_samples, left.shape[-1], right.shape[-1])
-        if overlap <= 0:
-            return torch.cat([left, right], dim=-1)
-
-        # Reuse cached fade curves when overlap length matches
-        if overlap not in _fade_cache:
-            # Equal-power cosine crossfade: cos(t) fades out, sin(t) fades in
-            # cos²(t) + sin²(t) = 1 at every sample → zero energy fluctuation
-            t = torch.linspace(0.0, torch.pi / 2, overlap)
-            _fade_cache[overlap] = (torch.cos(t), torch.sin(t))
-        fade_out, fade_in = _fade_cache[overlap]
-
-        # Apply crossfade to the overlap region
-        left_tail    = left[..., -overlap:] * fade_out
-        right_head   = right[..., :overlap] * fade_in
-        blended      = left_tail + right_head
-
-        # Concatenate: [left_body | blended | right_body]
-        return torch.cat([
-            left[..., :-overlap],
-            blended,
-            right[..., overlap:],
-        ], dim=-1)
 
     def cleanup(self):
         """Remove the temporary chunks directory for this job."""

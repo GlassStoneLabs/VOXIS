@@ -145,14 +145,9 @@ class TrinityV8Desktop:
         if self._denoiser is None:
             from modules.device_utils import DeviceOptimizer
             DeviceOptimizer.enforce_ram_limit("DENOISE (GS-CRYSTAL)")
-            from modules.voicerestore_wrapper import VoiceRestoreWrapper
-            # In EXTREME mode, let VoiceRestoreWrapper use its own tuned defaults
-            # (128 steps, 0.85 CFG, temp 0.15) instead of CLI/UI overrides.
-            extreme = (self._mode == "EXTREME")
-            self._denoiser = VoiceRestoreWrapper(
+            from modules.dfn_wrapper import DeepFilterNetWrapper
+            self._denoiser = DeepFilterNetWrapper(
                 mode=self._mode,
-                steps_override=None if extreme else self._denoise_steps,
-                cfg_override=None if extreme else self._denoise_strength,
                 temp_manager=self._temp_manager,
             )
         return self._denoiser
@@ -253,29 +248,17 @@ class TrinityV8Desktop:
         )
         auto_eqs = [shared_eq] * num
 
-        # ── 5/7 DENOISE (Pre-Diffusion) ──
-        print(f"\n>> [CHUNKER] ── Stage 5: Denoise (Pre) ──────────────────")
-        for ci in range(num):
-            c_path = current_paths[ci]
-            chunk_key = self.cache.make_chunk_key(job_key, ci)
-            tag = f"[{ci+1}/{num}]"
-            current_paths[ci] = self._cached_stage(
-                chunk_key, "05_denoise",
-                lambda p=c_path: self._stage_denoise(p, stage="pre-diffusion"),
-                f">> {tag} [5/7] GS-CRYSTAL Pre-Diffusion (VoiceRestore)...",
-            )
-
-        # ── Post-Diffusion Denoise ──
-        print(f"\n>> [CHUNKER] ── Stage 5: Denoise (Post) ─────────────────")
+        # ── 5/7 DENOISE (DeepFilterNet) ──
+        print(f"\n>> [CHUNKER] ── Stage 5: Denoise ────────────────────────")
         post_diffusion_paths = [None] * num
         for ci in range(num):
             c_path = current_paths[ci]
             chunk_key = self.cache.make_chunk_key(job_key, ci)
             tag = f"[{ci+1}/{num}]"
             post_diffusion_paths[ci] = self._cached_stage(
-                chunk_key, "05_denoise_post",
-                lambda p=c_path: self._stage_denoise(p, stage="post-diffusion"),
-                f">> {tag} [5/7] GS-CRYSTAL Post-Diffusion Cleanup...",
+                chunk_key, "05_denoise",
+                lambda p=c_path: self._stage_denoise(p),
+                f">> {tag} [5/7] DeepFilterNet Denoising...",
             )
         self._free_model('_denoiser', 'Denoise')
 
@@ -511,24 +494,15 @@ class TrinityV8Desktop:
             )
             print(f"   ⏱ Analyze: {time.perf_counter() - t0:.2f}s")
 
-            # ── STEP 5/7 · DENOISE (Transformer-Diffusion) ──────────────
-            t0 = time.perf_counter()
-            enhanced_wav_1 = self._cached_stage(
-                job_key, "05_denoise",
-                lambda: self._stage_denoise(refined_wav, stage="pre-diffusion"),
-                ">> [5/7] GS-CRYSTAL Neural Restoration (VoiceRestore)...",
-            )
-            print(f"   ⏱ Denoise: {time.perf_counter() - t0:.2f}s")
-
-            # ── STEP 6/7 · UPSCALE (Diffusion SR) ────────────────────────
-            # Post-diffusion cleanup FIRST, then free denoiser, then upscale
+            # ── STEP 5/7 · DENOISE (DeepFilterNet) ──────────────
             t0 = time.perf_counter()
             enhanced_wav_post = self._cached_stage(
-                job_key, "05_denoise_post",
-                lambda: self._stage_denoise(enhanced_wav_1, stage="post-diffusion"),
-                ">> [5/7] GS-CRYSTAL Post-Diffusion Cleanup...",
+                job_key, "05_denoise",
+                lambda: self._stage_denoise(refined_wav),
+                ">> [5/7] DeepFilterNet Denoising...",
             )
             self._free_model('_denoiser', 'Denoise')
+            print(f"   ⏱ Denoise: {time.perf_counter() - t0:.2f}s")
 
             enhanced_wav_2 = self._cached_stage(
                 job_key, "06_upscale",

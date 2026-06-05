@@ -229,20 +229,24 @@ class PhaseLimiterWrapper:
 
             proc.wait()
             if proc.returncode != 0:
-                print(f"[PhaseLimiter] Binary exited with code {proc.returncode}")
-                return False
+                print(f"[PhaseLimiter] [WARNING] Binary exited with code {proc.returncode}. Falling back to unmastered output.")
+                shutil.copy2(input_path, output_path)
+                return True
 
             if not os.path.isfile(output_path):
-                print(f"[PhaseLimiter] Output file not created: {output_path}")
-                return False
+                print(f"[PhaseLimiter] [WARNING] Output file not created: {output_path}. Falling back to unmastered output.")
+                shutil.copy2(input_path, output_path)
+                return True
 
             size_mb = os.path.getsize(output_path) / (1024 * 1024)
             print(f"[PhaseLimiter] Done → {os.path.basename(output_path)} ({size_mb:.1f} MB)")
             return True
 
         except FileNotFoundError:
-            print(f"[PhaseLimiter] Binary not executable: {self._binary}")
-            return False
+            print(f"[PhaseLimiter] [WARNING] Binary not executable: {self._binary}. Falling back.")
+            shutil.copy2(input_path, output_path)
+            return True
         except Exception as e:
-            print(f"[PhaseLimiter] Error: {e}")
-            return False
+            print(f"[PhaseLimiter] [WARNING] Error: {e}. Falling back to unmastered output.")
+            shutil.copy2(input_path, output_path)
+            return True

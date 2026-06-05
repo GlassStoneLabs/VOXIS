@@ -384,20 +384,11 @@ def update_all_models() -> dict:
     _init_hf_cache()
     import shutil
     base = get_models_base()
-    for d in ["audio_separator", "huggingface", "voicerestore"]:
+    for d in ["audio_separator", "huggingface", "deepfilternet"]:
         p = os.path.join(base, d)
         if os.path.exists(p):
             shutil.rmtree(p)
             print(f"Removed cache: {d}")
-    
-    df_paths = [
-        os.path.expanduser("~/Library/Caches/DeepFilterNet"),
-        os.path.expanduser("~/.cache/DeepFilterNet"),
-    ]
-    for p in df_paths:
-        if os.path.exists(p):
-            shutil.rmtree(p)
-            print(f"Removed cache: DeepFilterNet")
             
     print("Cache cleared. Initiating fresh download...")
     return download_all_models()
