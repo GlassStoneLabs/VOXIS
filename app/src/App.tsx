@@ -2,7 +2,7 @@
 // Copyright © 2026 Glass Stone LLC. All Rights Reserved.
 // CEO: Gabriel B. Rodriguez | Powered by Trinity V8.2
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -291,11 +291,15 @@ const BauhausPlayer = ({
 }: BauhausPlayerProps) => {
   const pct = duration > 0 ? (currentTime / duration) * 100 : 0;
 
-  // Generate a static pseudo-waveform from the label string (deterministic bars)
-  const bars = Array.from({ length: 40 }, (_, i) => {
-    const seed = (label.charCodeAt(i % label.length) * 7 + i * 13) % 100;
-    return 20 + (seed % 65);
-  });
+  // Deterministic pseudo-waveform from the label string. Memoized so the 40-bar
+  // array isn't rebuilt on every playback tick (onTimeUpdate re-renders this).
+  const bars = useMemo(
+    () => Array.from({ length: 40 }, (_, i) => {
+      const seed = (label.charCodeAt(i % label.length) * 7 + i * 13) % 100;
+      return 20 + (seed % 65);
+    }),
+    [label],
+  );
 
   return (
     <div className="bh-player" style={{ '--player-color': accentColor } as React.CSSProperties}>
