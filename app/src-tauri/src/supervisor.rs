@@ -32,19 +32,19 @@ impl SidecarSupervisor {
             std::thread::sleep(Duration::from_millis(500));
 
             {
-                let status = status_arc.lock().unwrap();
+                let status = status_arc.lock().unwrap_or_else(|e| e.into_inner());
                 // Stop watching once we've already observed Shutdown or Crashed.
                 // Keep watching during Starting so hard import-time crashes surface immediately.
                 if *status == SidecarStatus::Shutdown { break; }
                 if matches!(*status, SidecarStatus::Crashed { .. }) { break; }
             }
 
-            let mut guard = child_arc.lock().unwrap();
+            let mut guard = child_arc.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(child) = guard.as_mut() {
                 match child.try_wait() {
                     Ok(Some(exit)) => {
                         let code = exit.code();
-                        *status_arc.lock().unwrap() = SidecarStatus::Crashed { code };
+                        *status_arc.lock().unwrap_or_else(|e| e.into_inner()) = SidecarStatus::Crashed { code };
                         let _ = app.emit("trinity-log", format!(">> [VOXIS] Engine exited (code {})", code.unwrap_or(-1)));
                         let _ = app.emit("sidecar-crashed", code);
                         break;
@@ -75,7 +75,7 @@ impl SidecarSupervisor {
         const ZOMBIE_MAX_FAILURES: u32 = 3;
 
         std::thread::spawn(move || {
-            let client = reqwest::blocking::Client::builder().timeout(timeout).build().unwrap();
+            let client = reqwest::blocking::Client::builder().timeout(timeout).build().unwrap_or_else(|_| reqwest::blocking::Client::new());
             let mut failures: u32 = 0;
             let mut ever_healthy = false;
 
@@ -86,7 +86,7 @@ impl SidecarSupervisor {
                 std::thread::sleep(Duration::from_secs(POLL_INTERVAL_SECS));
 
                 {
-                    let status = status_arc.lock().unwrap();
+                    let status = status_arc.lock().unwrap_or_else(|e| e.into_inner());
                     if matches!(*status, SidecarStatus::Shutdown | SidecarStatus::Crashed { .. }) { break; }
                 }
 
@@ -98,7 +98,7 @@ impl SidecarSupervisor {
                             ever_healthy = true;
                         }
                         failures = 0;
-                        *status_arc.lock().unwrap() = SidecarStatus::Running;
+                        *status_arc.lock().unwrap_or_else(|e| e.into_inner()) = SidecarStatus::Running;
                     }
                     _ => failures += 1,
                 }
@@ -111,10 +111,10 @@ impl SidecarSupervisor {
                         "[CRITICAL] Trinity Watchdog: engine never became healthy within the boot window. Aborting..."
                     };
                     let _ = app.emit("trinity-log", msg);
-                    *status_arc.lock().unwrap() = SidecarStatus::Crashed { code: Some(-9) };
+                    *status_arc.lock().unwrap_or_else(|e| e.into_inner()) = SidecarStatus::Crashed { code: Some(-9) };
                     let _ = app.emit("sidecar-crashed", -9);
 
-                    if let Some(child) = child_arc.lock().unwrap().as_mut() {
+                    if let Some(child) = child_arc.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                         let _ = child.kill();
                     }
                     break;

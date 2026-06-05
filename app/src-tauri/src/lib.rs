@@ -9,8 +9,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
-use tauri_plugin_shell::ShellExt;
 
 use command_group::GroupChild;
 use std::sync::Arc;
@@ -176,13 +174,39 @@ async fn run_trinity_engine(
     // then export it to std::process::Command? No, it's not possible.
     // Let's resolve sidecar path manually:
     // It's usually alongside the binary or in Resources on mac.
-    let exe_dir = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
-    let m_path = exe_dir.join(sidecar_name);
-    let mut target_bin = m_path;
-    if !target_bin.exists() {
-        let resource_dir = app.path().resource_dir().unwrap_or_else(|_| PathBuf::from("."));
-        target_bin = resource_dir.join(sidecar_name);
-    }
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|parent| parent.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."));
+    // Resolve the sidecar across the known install layouts:
+    //   1. alongside the app binary (Tauri externalBin staging / dev)
+    //   2. the bundled Resources dir (packaged macOS .app / Windows)
+    //   3. ~/.voxis/bin (side-loaded engine)
+    // If none exist, fail fast with an actionable message instead of spawning a
+    // non-existent path and surfacing a cryptic OS error later.
+    let resource_dir = app.path().resource_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let candidates = [
+        exe_dir.join(sidecar_name),
+        resource_dir.join(sidecar_name),
+        home_dir().join(".voxis").join("bin").join(sidecar_name),
+    ];
+    let target_bin = match candidates.iter().find(|p| p.exists()) {
+        Some(p) => p.clone(),
+        None => {
+            let searched = candidates
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let msg = format!(
+                "Trinity engine binary '{}' was not found. Searched: {}. \
+                 Reinstall Voxis or rebuild the sidecar (see build_scripts/).",
+                sidecar_name, searched
+            );
+            let _ = app.emit("trinity-log", format!(">> [ERROR] {}", msg));
+            return Err(msg);
+        }
+    };
 
     // Probe binary capabilities — older packaged builds may not accept --health-port.
     // Run `<binary> --help` and grep for the flag so we can be forward/backward compatible.
@@ -247,8 +271,8 @@ async fn run_trinity_engine(
     let mut child = command.group_spawn()
         .map_err(|e| format!("Failed to launch Trinity Engine: {}", e))?;
 
-    let stdout = child.inner().stdout.take().unwrap();
-    let stderr = child.inner().stderr.take().unwrap();
+    let stdout = child.inner().stdout.take().ok_or("Failed to capture stdout")?;
+    let stderr = child.inner().stderr.take().ok_or("Failed to capture stderr")?;
 
     let child_arc = Arc::new(Mutex::new(Some(child)));
     let supervisor = supervisor::SidecarSupervisor::new(child_arc.clone());
@@ -330,22 +354,26 @@ async fn run_trinity_engine(
         }
     });
 
-    // Wait for process to exit
-    let exit_code;
-    loop {
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        let mut guard = child_arc.lock().unwrap();
-        if let Some(child_mut) = guard.as_mut() {
-            if let Ok(Some(status)) = child_mut.try_wait() {
-                exit_code = status.code();
-                break;
+    // Wait for the engine to exit WITHOUT pinning a Tokio worker for the whole
+    // (multi-minute) job. The blocking poll runs on a dedicated blocking thread,
+    // keeping the async runtime free to service cancellation and other commands.
+    let wait_child = child_arc.clone();
+    let exit_code = tokio::task::spawn_blocking(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let mut guard = wait_child.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(child_mut) = guard.as_mut() {
+                if let Ok(Some(status)) = child_mut.try_wait() {
+                    return status.code();
+                }
+            } else {
+                // Cancelled (child taken by cancel_engine)
+                return Some(-9);
             }
-        } else {
-            // Cancelled
-            exit_code = Some(-9);
-            break;
         }
-    }
+    })
+    .await
+    .unwrap_or(Some(-1));
 
     // Clear active child
     {
@@ -430,7 +458,7 @@ async fn run_trinity_engine(
 async fn cancel_engine(state: State<'_, AppState>) -> Result<(), String> {
     let mut guard = state.active_child.lock().map_err(|e| e.to_string())?;
     if let Some(arc) = guard.take() {
-        if let Some(mut child) = arc.lock().unwrap().take() {
+        if let Some(mut child) = arc.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = child.kill();
         }
     }
@@ -439,7 +467,12 @@ async fn cancel_engine(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 fn get_version() -> String {
-    "VOXIS 4.0 DENSE | Trinity V8.2 | Glass Stone LLC © 2026".to_string()
+    // Embed the real crate version (from Cargo.toml) so the About panel and
+    // updater never drift from the shipped build.
+    format!(
+        "VOXIS {} DENSE | Trinity V8.2 | Glass Stone LLC © 2026",
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 #[tauri::command]
@@ -531,134 +564,6 @@ async fn open_file_native(path: String) -> Result<(), String> {
     open::that(&path).map_err(|e| format!("Failed to open file: {}", e))
 }
 
-// ── Model Management Commands ────────────────────────────────────────────
-
-#[derive(serde::Serialize)]
-struct ModelEntry {
-    id: &'static str,
-    name: &'static str,
-    stage: &'static str,
-    size_mb: u32,
-    installed: bool,
-    required: bool,
-    description: &'static str,
-}
-
-#[derive(serde::Serialize)]
-struct ModelCheckResponse {
-    all_installed: bool,
-    models: Vec<ModelEntry>,
-    total_size_mb: u32,
-    missing_size_mb: u32,
-    models_dir: String,
-}
-
-fn check_hf_cache(base_dir: &Path, repo_id: &str) -> bool {
-    let cache_name = format!("models--{}", repo_id.replace('/', "--"));
-    let paths = [
-        base_dir.join("huggingface").join("hub").join(&cache_name).join("snapshots"),
-        base_dir.join("huggingface").join(&cache_name).join("snapshots")
-    ];
-
-    for snapshots_dir in paths {
-        if snapshots_dir.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(snapshots_dir) {
-                // Return true if any subdirectory (the hash) exists and contains files
-                for entry in entries.flatten() {
-                    if entry.path().is_dir() {
-                        if let Ok(mut sub_entries) = std::fs::read_dir(entry.path()) {
-                            if sub_entries.any(|_| true) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    false
-}
-
-fn check_file(base_dir: &Path, subdir: &str, filename: &str) -> bool {
-    base_dir.join(subdir).join(filename).exists()
-}
-
-/// Check which ML models are installed and which are missing.
-/// Natively verified by traversing the local MacOS Bundle or generic Resources directory.
-#[tauri::command]
-async fn check_models(app: tauri::AppHandle) -> Result<String, String> {
-    let resources_dir = app.path().resource_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let models_dir = resources_dir.join("models");
-
-    let models_data = vec![
-        ("gs_prism_bsroformer", "GS-PRISM (BS-RoFormer)", "SEPARATE", "model_bs_roformer_ep_317_sdr_12.9755.ckpt", "audio_separator", 610, "", "Band-Split RoFormer transformer for vocal isolation (SDR 12.97)"),
-        ("gs_prism_bsroformer_yaml", "GS-PRISM Config", "SEPARATE", "model_bs_roformer_ep_317_sdr_12.9755.yaml", "audio_separator", 0, "", "BS-RoFormer model configuration YAML"),
-        ("gs_refine_diffhier", "GS-REFINE (Diff-HierVC)", "REFINE", "model_diffhier.pth", "diff_hiervc", 70, "", "Hierarchical diffusion model for vocal refinement"),
-        ("gs_refine_vocoder", "GS-REFINE Vocoder (BigvGAN 16kHz)", "REFINE", "voc_bigvgan.pth", "diff_hiervc", 592, "", "BigvGAN neural vocoder for Diff-HierVC (16kHz)"),
-        ("gs_crystal_voicerestore", "GS-CRYSTAL (VoiceRestore)", "DENOISE", "pytorch_model.bin", "voicerestore", 1100, "jadechoghari/VoiceRestore", "Flow-matching transformer for voice restoration (301M params)"),
-        ("gs_crystal_bigvgan", "GS-VOCODER (BigVGAN v2 24kHz)", "DENOISE", "bigvgan_generator.pt", "huggingface", 450, "nvidia/bigvgan_v2_24khz_100band_256x", "NVIDIA BigVGAN v2 vocoder for VoiceRestore output"),
-        ("gs_ascend_audiosr", "GS-ASCEND (AudioSR Basic)", "UPSCALE", "pytorch_model.bin", "huggingface", 5800, "haoheliu/audiosr_basic", "Latent diffusion super-resolution (44.1kHz → 48kHz)"),
-        ("xlsr_300m", "XLS-R-300M (Content Encoder)", "REFINE", "pytorch_model.bin", "huggingface", 1180, "facebook/wav2vec2-xls-r-300m", "Facebook XLS-R 300M frozen content encoder"),
-    ];
-
-    let mut total_size_mb = 0;
-    let mut missing_size_mb = 0;
-    let mut all_installed = true;
-    let mut models_out = Vec::new();
-
-    for (id, name, stage, filename, subdir, size_mb, repo_id, desc) in models_data {
-        let is_hf = !repo_id.is_empty() && (subdir == "huggingface" || subdir == "voicerestore");
-        let installed = if is_hf {
-            check_hf_cache(&models_dir, repo_id)
-                || check_hf_cache(&models_dir.join(subdir), repo_id) // check secondary path as well
-                || check_file(&models_dir, subdir, filename)  // check direct path fallback
-        } else {
-            check_file(&models_dir, subdir, filename)
-        };
-
-        if !installed {
-            all_installed = false;
-            missing_size_mb += size_mb;
-        }
-        total_size_mb += size_mb;
-
-        models_out.push(ModelEntry {
-            id,
-            name,
-            stage,
-            size_mb,
-            installed,
-            required: true,
-            description: desc,
-        });
-    }
-
-    let response = ModelCheckResponse {
-        all_installed,
-        models: models_out,
-        total_size_mb,
-        missing_size_mb,
-        models_dir: models_dir.to_string_lossy().to_string(),
-    };
-
-    serde_json::to_string(&response).map_err(|e| format!("Serialization error: {}", e))
-}
-
-/// Verify all bundled ML models are present.
-/// All models are hard-coded and bundled locally — no download required.
-/// Delegates to check_models internally.
-#[tauri::command]
-async fn download_models(app: tauri::AppHandle, _state: State<'_, AppState>) -> Result<String, String> {
-    // Models are bundled locally — just verify they exist
-    check_models(app).await
-}
-
-/// Alias for check_models — models are bundled, no updates needed.
-#[tauri::command]
-async fn update_models(app: tauri::AppHandle, _state: State<'_, AppState>) -> Result<String, String> {
-    check_models(app).await
-}
-
 // ── License Commands ──────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -703,9 +608,6 @@ pub fn run() {
             copy_file,
             reveal_in_folder,
             open_file_native,
-            check_models,
-            download_models,
-            update_models,
             license_fingerprint,
             license_activate,
             license_validate,
