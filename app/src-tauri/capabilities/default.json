@@ -14,6 +14,8 @@
     "dialog:allow-save",
     "fs:default",
     "fs:allow-read",
+    "updater:default",
+    "process:allow-restart",
     "shell:default",
     "shell:allow-execute",
     "shell:allow-open",

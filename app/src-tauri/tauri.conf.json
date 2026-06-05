@@ -40,8 +40,17 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/GlassStoneLabs/VOXIS/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIwOUZDNjhDMjYxREJDNQpSV1RGMjJIQ2FQd0pBdmgyTlNoa0JxS3VPZ2VOREJ4dU42eW1PVGZ3N1g2eEk3MlgzMU84SEp4Nwo="
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": "all",
     "resources": {
       "../../trinity_engine/dependencies/models": "models"
