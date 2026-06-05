@@ -10,8 +10,9 @@ Voxis 4.0 DENSE is a professional-grade desktop application for audio restoratio
 enhancement. It transforms degraded, low-quality audio into clean, high-resolution
 stereo output through a multi-stage AI pipeline driven by the Trinity V8.2 engine.
 
-Designed following strict Bauhaus UI principles: form follows function, primary palette,
-geometric grid, zero ornament.
+The interface follows the **Hudson Design Language v4** ("v5 Dense") — a layered glass
+aesthetic (Glassy · Liquid Glass · E‑Ink) with the Hudson palette, restrained motion,
+and an information-dense working surface.
 
 ---
 
@@ -84,9 +85,9 @@ pip3 install pyinstaller
 
 This will:
 - Compile `trinity_v8_core` binary via PyInstaller (~5–15 min, requires GPU memory)
-- Bundle binary into `app/resources/bin/`
-- Build the Electron frontend (`npm run electron:build`)
-- Output DMG to `app/release/`
+- Stage the sidecar into `app/src-tauri/binaries/`
+- Build the Tauri frontend + native bundle (`npm run tauri:build`)
+- Output DMG to `app/src-tauri/target/release/bundle/`
 
 #### 5. Skip Python build (if binary already exists)
 
@@ -101,11 +102,11 @@ This will:
 ```bash
 cd app
 npm install
-npm run electron:dev   # Vite dev server + Electron with hot reload
+npm run tauri:dev   # Vite dev server + Tauri shell with hot reload
 ```
 
-> Requires `app/resources/bin/trinity_v8_core` binary to exist for engine features.
-> Build it once with `./build_scripts/build_voxis_desktop.sh --skip-deps` first.
+> Requires the `trinity_v8_core` sidecar in `app/src-tauri/binaries/` for engine
+> features. Build it once with `./compile.sh --skip-python` first.
 
 ---
 
@@ -133,33 +134,52 @@ npm run electron:dev   # Vite dev server + Electron with hot reload
 
 ```
 Voxis V4.0.0 DENSE
-├── app/                       Frontend (Electron + React/TypeScript, Bauhaus UI)
-│   ├── electron/
-│   │   ├── main.ts            Window management, IPC, sidecar spawn
-│   │   └── preload.ts         Context bridge (window.electronAPI)
+├── app/                         Desktop app (Tauri 2 + React 19 / TypeScript)
 │   ├── src/
-│   │   ├── App.tsx            Bauhaus UI — 5 inline modules
-│   │   └── Bauhaus.css        Design system tokens and layout
-│   └── resources/bin/         trinity_v8_core binary (not in git — build or download)
-├── trinity_engine/            Python Backend — Trinity V8.2 Engine
-│   ├── trinity_core.py        Pipeline orchestrator
-│   └── modules/
-│       ├── ingest.py          FFmpeg decode/export
-│       ├── uvr_processor.py   Glass Stone Separator (BS-RoFormer)
-│       ├── spectrum_analyzer.py
-│       ├── voicerestore_wrapper.py  DeepFilterNet3
-│       ├── upsampler.py       AudioSR latent diffusion
-│       ├── mastering_phase.py Pedalboard limiter + stereo width
-│       └── device_utils.py    Apple Silicon MPS optimizer
-├── build_scripts/
-│   └── build_voxis_desktop.sh  Full build automation
-└── trinity_v8_core.spec        PyInstaller freeze spec
+│   │   ├── App.tsx              Main UI (Hudson v4 "v5 Dense")
+│   │   ├── App.css              Design-token system + layout
+│   │   ├── updater.ts           Auto-update client
+│   │   └── components/
+│   │       └── UpdateBanner.tsx Update-notification UI
+│   └── src-tauri/               Rust host
+│       ├── src/lib.rs           Commands, sidecar launch, IPC events
+│       ├── src/supervisor.rs    Sidecar health/crash watchdog
+│       ├── src/license.rs       AES license activation/validation
+│       └── tauri.conf.json      App + updater configuration
+├── trinity_engine/              Python backend — Trinity V8.2 engine
+│   ├── trinity_core.py          7-stage pipeline orchestrator
+│   ├── model_registry.py        Bundled-model registry (source of truth)
+│   └── modules/                 Stage wrappers (separator, diff_hiervc,
+│                                dfn_wrapper, audiosr, mastering_phase, …)
+├── build_scripts/ · compile.sh · Makefile   Build automation
+└── trinity_v8_core.spec         PyInstaller freeze spec
 ```
 
 > **Binary note:** `trinity_v8_core` (~630MB) is not tracked in git.
 > Build via `./build_scripts/build_voxis_desktop.sh` or download from Releases.
 
 ---
+
+## Auto-Updates
+
+Voxis ships a built-in updater (Tauri v2). On launch it silently checks GitHub
+Releases; when a newer **signed** build is available, a banner offers
+**Install & Relaunch**. Click the header version line any time to check manually.
+Updates are cryptographically verified against the public key in
+`app/src-tauri/tauri.conf.json`; the matching private key lives only in CI secrets.
+
+## Cutting a Release
+
+1. Build the platform sidecars and upload them to a `vX.Y.Z-binaries` **pre-release**
+   (too large for git — see `build_scripts/`).
+2. Bump the version in `app/package.json`, root `package.json`,
+   `app/src-tauri/Cargo.toml` and `app/src-tauri/tauri.conf.json`.
+3. Ensure repo secrets `TAURI_SIGNING_PRIVATE_KEY` and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` are set.
+4. Tag and push: `git tag vX.Y.Z && git push --tags`.
+
+`.github/workflows/release.yml` then builds + signs each platform, publishes the
+GitHub Release, and uploads `latest.json` so installed apps auto-update.
 
 ## Copyright
 
