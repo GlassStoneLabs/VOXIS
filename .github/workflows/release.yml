@@ -95,4 +95,6 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
-          args: --target ${{ matrix.target }}
+          # Enable signed updater artifacts only here (overlay merged on top of
+          # tauri.conf.json) so non-release builds never need the signing key.
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.updater.conf.json

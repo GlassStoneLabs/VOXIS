@@ -50,7 +50,6 @@
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
     "targets": "all",
     "resources": {
       "../../trinity_engine/dependencies/models": "models"
