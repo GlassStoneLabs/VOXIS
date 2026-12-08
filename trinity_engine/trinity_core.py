@@ -109,6 +109,7 @@ class TrinityV8Desktop:
         self._mode             = "HIGH"
         self._denoise_steps    = 32
         self._denoise_strength = 0.65
+        self._upscale_steps    = None   # None = mode preset (unchanged default)
 
         init_time = time.perf_counter() - t0
         print(f">> [SYSTEM] Engine ready in {init_time:.2f}s (models load on demand)")
@@ -163,7 +164,8 @@ class TrinityV8Desktop:
             from modules.device_utils import DeviceOptimizer
             DeviceOptimizer.enforce_ram_limit("UPSCALE (GS-ASCEND)")
             from modules.upsampler import TrinityUpscaler
-            self._upscaler = TrinityUpscaler(quality=self._mode, temp_manager=self._temp_manager)
+            self._upscaler = TrinityUpscaler(quality=self._mode, temp_manager=self._temp_manager,
+                                             steps_override=self._upscale_steps)
         return self._upscaler
 
     @property
@@ -272,6 +274,9 @@ class TrinityV8Desktop:
             c_path = current_paths[ci]
             chunk_key = self.cache.make_chunk_key(job_key, ci)
             tag = f"[{ci+1}/{num}]"
+            if not params.get('post_denoise', True):
+                post_diffusion_paths[ci] = c_path
+                continue
             post_diffusion_paths[ci] = self._cached_stage(
                 chunk_key, "05_denoise_post",
                 lambda p=c_path: self._stage_denoise(p, stage="post-diffusion"),
@@ -385,6 +390,14 @@ class TrinityV8Desktop:
             self._mode = mode
             self._denoiser = None
             self._upscaler = None
+        # Opt-in speed knobs (A/B-test with tools/ab_quality.py before changing
+        # defaults). Absent → identical behaviour and output to before.
+        upscale_steps = params.get('upscale_steps')
+        upscale_steps = int(upscale_steps) if upscale_steps else None
+        if upscale_steps != self._upscale_steps:
+            self._upscale_steps = upscale_steps
+            self._upscaler = None
+        post_denoise = bool(params.get('post_denoise', True))
 
         # ── EXTREME: Activate all compute units (GPU + NPU/ANE + CPU) ──────
         if mode == "EXTREME":
@@ -523,7 +536,7 @@ class TrinityV8Desktop:
             # ── STEP 6/7 · UPSCALE (Diffusion SR) ────────────────────────
             # Post-diffusion cleanup FIRST, then free denoiser, then upscale
             t0 = time.perf_counter()
-            enhanced_wav_post = self._cached_stage(
+            enhanced_wav_post = enhanced_wav_1 if not post_denoise else self._cached_stage(
                 job_key, "05_denoise_post",
                 lambda: self._stage_denoise(enhanced_wav_1, stage="post-diffusion"),
                 ">> [5/7] GS-CRYSTAL Post-Diffusion Cleanup...",
@@ -631,6 +644,10 @@ if __name__ == "__main__":
                         help="GS-CRYSTAL diffusion steps (8–256, default 32; EXTREME uses 128)")
     parser.add_argument("--denoise-strength",  type=float, default=0.65,
                         help="GS-CRYSTAL CFG strength 0.1–1.0 (default 0.65)")
+    parser.add_argument("--upscale-steps",     type=int, default=None,
+                        help="GS-ASCEND DDIM steps override (default: mode preset; HIGH=100)")
+    parser.add_argument("--no-post-denoise",   action="store_true",
+                        help="Skip the second (post-diffusion) GS-CRYSTAL pass")
     parser.add_argument("--health-port",       type=int, default=0,
                         help="Port for supervisor health-check HTTP server")
     args = parser.parse_args()
@@ -673,6 +690,8 @@ if __name__ == "__main__":
             "output_format":    args.format,
             "denoise_steps":    args.denoise_steps,
             "denoise_strength": args.denoise_strength,
+            **({"upscale_steps": args.upscale_steps} if args.upscale_steps else {}),
+            **({"post_denoise": False} if args.no_post_denoise else {}),
         }
     )
 

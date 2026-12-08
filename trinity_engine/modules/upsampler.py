@@ -49,10 +49,10 @@ class TrinityUpscaler:
         "EXTREME": 200,   # ~300s per track
     }
 
-    def __init__(self, device=None, quality: str = "HIGH", temp_manager=None):
+    def __init__(self, device=None, quality: str = "HIGH", temp_manager=None, steps_override=None):
         self.device = device or DeviceOptimizer.get_optimal_device()
         self.device_str = DeviceOptimizer.get_device_string()
-        self.ddim_steps = self.PRESETS.get(quality, 50)
+        self.ddim_steps = int(steps_override) if steps_override else self.PRESETS.get(quality, 50)
         self.audiosr_model = None
         self._initialized = False
         self._temp_manager = temp_manager
